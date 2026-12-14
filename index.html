@@ -407,6 +407,24 @@
                                 <button type="button" onclick="goToSlide(4)" data-slide="4" class="slide-dot px-2.5 py-1.5 rounded-lg text-xs font-black transition-all">おわり</button>
                             </div>
                         </div>
+
+                        <!-- 動画保存・提出エリア -->
+                        <div class="bg-gradient-to-r from-sky-50 to-indigo-50 border-2 border-sky-200 rounded-2xl p-3 sm:p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+                            <div class="text-center sm:text-left">
+                                <div class="text-xs sm:text-sm font-black text-sky-900">📤 かんせいしたら どうがを ほぞんして ていしゅつしよう！</div>
+                                <div id="exportStatusText" class="text-[11px] sm:text-xs font-bold text-slate-600 mt-0.5">
+                                    え・じまく・ろくおんした こえが 入った どうがファイルが つくれます
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-2 shrink-0">
+                                <button type="button" id="exportVideoBtn" onclick="startVideoExport()" class="bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-600 hover:to-indigo-700 text-white font-black text-xs sm:text-sm py-2.5 px-4 rounded-xl shadow-md transition-all active:scale-95 flex items-center gap-1.5">
+                                    <span>📥</span><span>どうがを ほぞん（ていしゅつよう）</span>
+                                </button>
+                                <button type="button" id="cancelExportBtn" onclick="cancelVideoExport()" class="hidden bg-rose-500 hover:bg-rose-600 text-white font-black text-xs sm:text-sm py-2.5 px-3.5 rounded-xl shadow-sm transition-all active:scale-95">
+                                    ⏹️ とめる
+                                </button>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -525,7 +543,13 @@
             },
             activeRecorder: null,
             activeRecScene: null,
-            activeAudioEl: null
+            activeAudioEl: null,
+            // 動画ファイル書き出し用ステート
+            isExportingVideo: false,
+            exportRecorder: null,
+            exportAudioCtx: null,
+            exportAudioDest: null,
+            exportAudioSource: null
         };
 
         // 選択肢マスターデータ
@@ -1578,6 +1602,9 @@
                 appState.slideTimer = null;
             }
             stopAnyActiveAudio();
+            if (appState.isExportingVideo) {
+                cleanupVideoExportState(true);
+            }
             const btn = document.getElementById('playPauseBtn');
             if (btn) {
                 btn.textContent = '▶️ さいせい';
@@ -1590,44 +1617,270 @@
             updateSlideUI();
 
             const slide = appState.currentSlide;
+            if (appState.isExportingVideo) {
+                const statusEl = document.getElementById('exportStatusText');
+                const stepNames = ['ひょうし', 'ばめん１', 'ばめん２', 'ばめん３', 'おしまい'];
+                if (statusEl) {
+                    statusEl.textContent = `🎬 どうがを ろくが中…（いま：${stepNames[slide] || ''} ／ さいごまで まってね！）`;
+                    statusEl.className = 'text-xs font-black text-rose-600 mt-0.5';
+                }
+            }
+
             const advance = () => {
                 if (!appState.isPlaying) return;
                 if (appState.currentSlide < 4) {
                     appState.currentSlide++;
                     runCurrentSlidePlayback();
                 } else {
-                    stopPlayTheater();
-                    showMessage('🎉 おはなしが おわったよ！', 'success');
+                    if (appState.isExportingVideo) {
+                        finishVideoExport();
+                    } else {
+                        stopPlayTheater();
+                        showMessage('🎉 おはなしが おわったよ！', 'success');
+                    }
+                }
+            };
+
+            const playSlideAudio = (recIndex, fallbackMs, afterMs) => {
+                const hasRec = Boolean(appState.recordings[recIndex] && appState.recordings[recIndex].blobUrl);
+                if (hasRec) {
+                    if (appState.isExportingVideo) {
+                        playRecordedAudioForExport(recIndex, () => {
+                            if (appState.isPlaying) {
+                                appState.slideTimer = setTimeout(advance, afterMs);
+                            }
+                        });
+                    } else {
+                        playRecordedAudio(recIndex, () => {
+                            if (appState.isPlaying) {
+                                appState.slideTimer = setTimeout(advance, afterMs);
+                            }
+                        });
+                    }
+                } else {
+                    appState.slideTimer = setTimeout(advance, fallbackMs);
                 }
             };
 
             if (slide === 0) {
-                const hasCoverRec = Boolean(appState.recordings[0] && appState.recordings[0].blobUrl);
-                if (hasCoverRec) {
-                    playRecordedAudio(0, () => {
-                        if (appState.isPlaying) {
-                            appState.slideTimer = setTimeout(advance, 800);
-                        }
-                    });
-                } else {
-                    appState.slideTimer = setTimeout(advance, 2800);
-                }
+                playSlideAudio(0, 2600, 700);
             } else if (slide >= 1 && slide <= 3) {
-                // 自分の録音音声があればそれを再生し、終わったら次の場面へ（自動読み上げTTSは使わない）
-                const hasRec = Boolean(appState.recordings[slide] && appState.recordings[slide].blobUrl);
-                if (hasRec) {
-                    playRecordedAudio(slide, () => {
-                        if (appState.isPlaying) {
-                            appState.slideTimer = setTimeout(advance, 900);
-                        }
-                    });
-                } else {
-                    appState.slideTimer = setTimeout(advance, 4800);
-                }
+                playSlideAudio(slide, 4500, 850);
             } else {
                 appState.slideTimer = setTimeout(() => {
-                    stopPlayTheater();
-                }, 2500);
+                    if (appState.isExportingVideo) {
+                        finishVideoExport();
+                    } else {
+                        stopPlayTheater();
+                    }
+                }, 2400);
+            }
+        }
+
+        // ==================== 動画ファイル（絵＋字幕＋録音音声）の書き出し ====================
+        async function startVideoExport() {
+            if (appState.isExportingVideo) return;
+            if (!canvas || typeof canvas.captureStream !== 'function' || typeof MediaRecorder === 'undefined') {
+                showMessage('この ブラウザは どうがの ほぞんに たいおう していません。Chromeを つかってね！', 'error');
+                return;
+            }
+
+            // 修正パネルが開いていたら閉じてキャンバスを広くする
+            if (appState.customizeOpen) {
+                toggleCustomizePanel(false);
+            }
+            stopPlayTheater();
+
+            try {
+                // 音声ミックス用の AudioContext を準備（録音した自分の声も動画に入れるため）
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                const audioCtx = new AudioCtx();
+                if (audioCtx.state === 'suspended') {
+                    await audioCtx.resume();
+                }
+                const audioDest = audioCtx.createMediaStreamDestination();
+
+                // 音声トラックが途切れないよう極小無音ソースを接続
+                const silentOsc = audioCtx.createOscillator();
+                const silentGain = audioCtx.createGain();
+                silentGain.gain.value = 0.00001;
+                silentOsc.connect(silentGain);
+                silentGain.connect(audioDest);
+                silentOsc.start();
+
+                // キャンバス映像ストリーム（30fps）＋ 音声ストリームを結合
+                const canvasStream = canvas.captureStream(30);
+                const combinedTracks = [
+                    ...canvasStream.getVideoTracks(),
+                    ...audioDest.stream.getAudioTracks()
+                ];
+                const combinedStream = new MediaStream(combinedTracks);
+
+                // 対応している動画形式を選択（Chrome/Chromebook標準のWebM）
+                const mimeCandidates = [
+                    'video/webm;codecs=vp9,opus',
+                    'video/webm;codecs=vp8,opus',
+                    'video/webm'
+                ];
+                let selectedMime = '';
+                for (const m of mimeCandidates) {
+                    if (MediaRecorder.isTypeSupported(m)) {
+                        selectedMime = m;
+                        break;
+                    }
+                }
+
+                const recorder = selectedMime
+                    ? new MediaRecorder(combinedStream, { mimeType: selectedMime, videoBitsPerSecond: 2500000 })
+                    : new MediaRecorder(combinedStream);
+
+                const chunks = [];
+                recorder.ondataavailable = (e) => {
+                    if (e.data && e.data.size > 0) chunks.push(e.data);
+                };
+
+                recorder.onstop = () => {
+                    const wasCancelled = !appState.isExportingVideo;
+                    cleanupVideoExportState(false);
+                    if (wasCancelled || chunks.length === 0) return;
+
+                    const blob = new Blob(chunks, { type: selectedMime || 'video/webm' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    const safeTitle = (appState.title || 'おはなしシアター').replace(/[\\/:*?"<>|]/g, '_');
+                    a.href = url;
+                    a.download = `${safeTitle}_おはなしシアター.webm`;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    setTimeout(() => URL.revokeObjectURL(url), 10000);
+
+                    const statusEl = document.getElementById('exportStatusText');
+                    if (statusEl) {
+                        statusEl.textContent = '✅ ほぞん かんりょう！ダウンロードフォルダの どうがを クラスルームで だそう！';
+                        statusEl.className = 'text-xs font-black text-emerald-700 mt-0.5';
+                    }
+                    showMessage('🎉 どうがを ほぞんしたよ！Googleクラスルームなどで ていしゅつ してね！', 'success');
+                };
+
+                appState.isExportingVideo = true;
+                appState.exportRecorder = recorder;
+                appState.exportAudioCtx = audioCtx;
+                appState.exportAudioDest = audioDest;
+
+                const exportBtn = document.getElementById('exportVideoBtn');
+                const cancelBtn = document.getElementById('cancelExportBtn');
+                if (exportBtn) {
+                    exportBtn.disabled = true;
+                    exportBtn.classList.add('opacity-60', 'cursor-not-allowed');
+                    exportBtn.innerHTML = '<span class="animate-spin">⏳</span><span>どうがを さくせいちゅう…</span>';
+                }
+                if (cancelBtn) cancelBtn.classList.remove('hidden');
+
+                recorder.start(250);
+                appState.currentSlide = 0;
+                startPlayTheater();
+            } catch (err) {
+                cleanupVideoExportState(true);
+                showMessage('どうがの ほぞんを はじめられませんでした。もういちど ためしてね！', 'error');
+            }
+        }
+
+        function finishVideoExport() {
+            const rec = appState.exportRecorder;
+            appState.isPlaying = false;
+            if (appState.slideTimer) {
+                clearTimeout(appState.slideTimer);
+                appState.slideTimer = null;
+            }
+            if (rec && rec.state !== 'inactive') {
+                rec.stop();
+            } else {
+                cleanupVideoExportState(true);
+            }
+            const btn = document.getElementById('playPauseBtn');
+            if (btn) {
+                btn.textContent = '▶️ さいせい';
+                btn.className = 'bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white font-black text-sm sm:text-base py-2.5 px-5 rounded-xl shadow-md transition-all active:scale-95';
+            }
+        }
+
+        function cancelVideoExport() {
+            if (!appState.isExportingVideo) return;
+            appState.isExportingVideo = false;
+            stopPlayTheater();
+            const statusEl = document.getElementById('exportStatusText');
+            if (statusEl) {
+                statusEl.textContent = 'え・じまく・ろくおんした こえが 入った どうがファイルが つくれます';
+                statusEl.className = 'text-[11px] sm:text-xs font-bold text-slate-600 mt-0.5';
+            }
+            showMessage('どうがの ほぞんを ちゅうし しました。', 'info');
+        }
+
+        function cleanupVideoExportState(stopRecorder = false) {
+            appState.isExportingVideo = false;
+            if (appState.exportAudioSource) {
+                try { appState.exportAudioSource.stop(); } catch (e) {}
+                appState.exportAudioSource = null;
+            }
+            if (stopRecorder && appState.exportRecorder && appState.exportRecorder.state !== 'inactive') {
+                try { appState.exportRecorder.stop(); } catch (e) {}
+            }
+            appState.exportRecorder = null;
+            if (appState.exportAudioCtx) {
+                try { appState.exportAudioCtx.close(); } catch (e) {}
+                appState.exportAudioCtx = null;
+            }
+            appState.exportAudioDest = null;
+
+            const exportBtn = document.getElementById('exportVideoBtn');
+            const cancelBtn = document.getElementById('cancelExportBtn');
+            if (exportBtn) {
+                exportBtn.disabled = false;
+                exportBtn.classList.remove('opacity-60', 'cursor-not-allowed');
+                exportBtn.innerHTML = '<span>📥</span><span>どうがを ほぞん（ていしゅつよう）</span>';
+            }
+            if (cancelBtn) cancelBtn.classList.add('hidden');
+            drawCurrentSlide();
+        }
+
+        async function playRecordedAudioForExport(sceneNum, onEndedCallback) {
+            const rec = appState.recordings[sceneNum];
+            const audioCtx = appState.exportAudioCtx;
+            const audioDest = appState.exportAudioDest;
+            if (!rec || !rec.blobUrl || !audioCtx || !audioDest) {
+                if (onEndedCallback) onEndedCallback();
+                return;
+            }
+
+            try {
+                if (appState.exportAudioSource) {
+                    try { appState.exportAudioSource.stop(); } catch (e) {}
+                    appState.exportAudioSource = null;
+                }
+                const response = await fetch(rec.blobUrl);
+                const arrayBuffer = await response.arrayBuffer();
+                const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+
+                const source = audioCtx.createBufferSource();
+                source.buffer = audioBuffer;
+                // 録画用ストリームとスピーカーの両方へ出力
+                source.connect(audioDest);
+                source.connect(audioCtx.destination);
+                appState.exportAudioSource = source;
+
+                const badge = document.getElementById('audioPlayingBadge');
+                if (badge) badge.classList.remove('hidden');
+
+                source.onended = () => {
+                    if (badge) badge.classList.add('hidden');
+                    if (appState.exportAudioSource === source) appState.exportAudioSource = null;
+                    if (onEndedCallback) onEndedCallback();
+                };
+                source.start(0);
+            } catch (e) {
+                // 万一デコードできない形式の場合は通常再生にフォールバック
+                playRecordedAudio(sceneNum, onEndedCallback);
             }
         }
 
@@ -2370,6 +2623,74 @@
             }
 
             drawStylePostEffect(W, H, styleCfg);
+
+            // 動画ファイル書き出し中はキャンバス下部にも字幕を焼き込む
+            if (appState.isExportingVideo) {
+                drawExportSubtitleOverlay(W, H);
+            }
+        }
+
+        function drawExportSubtitleOverlay(W, H) {
+            const slide = appState.currentSlide;
+            let text = '';
+            if (slide === 0) {
+                text = `『${appState.title}』　さく：${appState.author}`;
+            } else if (slide >= 1 && slide <= 3) {
+                text = appState.scenes[slide].text || '';
+            } else {
+                text = `おしまい！　さくしゃ：${appState.author}`;
+            }
+            if (!text) return;
+
+            ctx.save();
+            const padX = W * 0.05;
+            const boxW = W - padX * 2;
+            const boxH = H * 0.21;
+            const boxY = H - boxH - H * 0.035;
+
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+            roundRect(ctx, padX, boxY, boxW, boxH, 16);
+            ctx.fill();
+            ctx.strokeStyle = '#f59e0b';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+
+            const fontSize = Math.max(13, Math.floor(H * 0.043));
+            ctx.font = `800 ${fontSize}px "M PLUS Rounded 1c", sans-serif`;
+            ctx.fillStyle = '#1e293b';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+
+            // 1文字ずつ幅を測って最大3行に折り返し
+            const maxLineW = boxW - 32;
+            const lines = [];
+            let currentLine = '';
+            for (const ch of text) {
+                if (ch === '\n') {
+                    lines.push(currentLine);
+                    currentLine = '';
+                    continue;
+                }
+                if (ctx.measureText(currentLine + ch).width > maxLineW && currentLine.length > 0) {
+                    lines.push(currentLine);
+                    currentLine = ch;
+                } else {
+                    currentLine += ch;
+                }
+            }
+            if (currentLine) lines.push(currentLine);
+
+            const displayLines = lines.slice(0, 3);
+            if (lines.length > 3) {
+                displayLines[2] = displayLines[2].slice(0, -1) + '…';
+            }
+
+            const lineHeight = fontSize * 1.32;
+            const startY = boxY + boxH / 2 - ((displayLines.length - 1) * lineHeight) / 2;
+            displayLines.forEach((line, idx) => {
+                ctx.fillText(line, W / 2, startY + idx * lineHeight);
+            });
+            ctx.restore();
         }
 
         function roundRect(ctx, x, y, width, height, radius) {
