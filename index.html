@@ -1,0 +1,2409 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>おはなしシアター（2年生国語「おはなしのさくしゃになろう」）</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: やさしい丸ゴシック -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;500;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', 'Yu Gothic', sans-serif;
+            background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 45%, #e0f2fe 100%);
+            min-height: 100vh;
+            color: #334155;
+        }
+        .card-shadow {
+            box-shadow: 0 10px 28px -8px rgba(15, 23, 42, 0.12), 0 4px 10px -4px rgba(15, 23, 42, 0.06);
+        }
+        /* 音声入力・録音中のパルスアニメーション */
+        @keyframes pulseRing {
+            0% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.55); }
+            70% { box-shadow: 0 0 0 10px rgba(244, 63, 94, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0); }
+        }
+        .recording-pulse {
+            animation: pulseRing 1.3s infinite;
+        }
+        /* カスタムスクロールバー */
+        .custom-scroll::-webkit-scrollbar {
+            width: 8px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 9999px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: auto;
+        }
+    </style>
+</head>
+<body class="pb-16">
+    <!-- トースト通知（alertの代わり） -->
+    <div id="toastContainer" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-lg pointer-events-none flex flex-col gap-2"></div>
+
+    <!-- ヘッダー -->
+    <header class="bg-white/90 backdrop-blur border-b-4 border-amber-300 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+                <span class="text-3xl">📖</span>
+                <div>
+                    <h1 class="text-lg sm:text-2xl font-black text-amber-800 tracking-wide leading-tight">
+                        おはなしシアター
+                    </h1>
+                    <p class="text-xs font-bold text-amber-600">
+                        ２ねんせい こくご「おはなしの さくしゃに なろう」
+                    </p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <button type="button" id="navEditBtn" onclick="switchView('editor')" class="px-3.5 py-2 rounded-xl font-black text-xs sm:text-sm bg-amber-500 text-white shadow-sm transition-all">
+                    ✏️ １．おはなしを かく
+                </button>
+                <button type="button" id="navTheaterBtn" onclick="openTheaterFromNav()" class="px-3.5 py-2 rounded-xl font-black text-xs sm:text-sm bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all">
+                    🎬 ２．シアターで みる
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- メインコンテナ（修正パネル展開時は max-w-7xl に拡大） -->
+    <main id="mainContainer" class="max-w-5xl mx-auto px-3 sm:px-6 pt-5 transition-all duration-300">
+
+        <!-- ==================== 画面１：おはなし作成エディタ ==================== -->
+        <section id="editorView" class="space-y-5">
+
+            <!-- タイトル・さくしゃ・れい入力カード -->
+            <div class="bg-white rounded-3xl p-4 sm:p-6 card-shadow border-2 border-amber-200 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h2 class="text-base sm:text-lg font-black text-amber-800 flex items-center gap-2">
+                        <span>🌟</span> <span>まずは だいめいと さくしゃを きめよう！</span>
+                    </h2>
+                    <button type="button" onclick="fillSampleStory()" class="bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 font-bold text-xs py-1.5 px-3 rounded-xl transition-all active:scale-95">
+                        💡 おてほんを いれてみる
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <div class="flex items-center justify-between gap-2 mb-1">
+                            <label for="titleInput" class="block text-xs sm:text-sm font-black text-slate-700">おはなしの だいめい</label>
+                            <button type="button" id="voiceBtnTitle" onclick="startVoiceDictation('titleInput', 'voiceBtnTitle')" class="bg-rose-500 hover:bg-rose-600 text-white font-bold text-[11px] py-1 px-2.5 rounded-lg shadow-sm transition-all flex items-center gap-1 active:scale-95">
+                                <span>🎤</span><span>こえで いれる</span>
+                            </button>
+                        </div>
+                        <input id="titleInput" type="text" placeholder="れい：くもの 上の ケーキ" class="w-full px-3.5 py-2.5 rounded-xl border-2 border-amber-300 focus:border-amber-500 focus:outline-none text-base font-bold bg-amber-50/40">
+                    </div>
+                    <div>
+                        <div class="flex items-center justify-between gap-2 mb-1">
+                            <label for="authorInput" class="block text-xs sm:text-sm font-black text-slate-700">さくしゃの なまえ</label>
+                            <button type="button" id="voiceBtnAuthor" onclick="startVoiceDictation('authorInput', 'voiceBtnAuthor')" class="bg-rose-500 hover:bg-rose-600 text-white font-bold text-[11px] py-1 px-2.5 rounded-lg shadow-sm transition-all flex items-center gap-1 active:scale-95">
+                                <span>🎤</span><span>こえで いれる</span>
+                            </button>
+                        </div>
+                        <input id="authorInput" type="text" placeholder="れい：２ねん１くみ はなこ" class="w-full px-3.5 py-2.5 rounded-xl border-2 border-amber-300 focus:border-amber-500 focus:outline-none text-base font-bold bg-amber-50/40">
+                    </div>
+                </div>
+
+                <!-- ひょうし（だいめい・なまえ）ろくおんバー -->
+                <div class="flex flex-wrap items-center justify-between gap-2 bg-amber-50/80 p-2.5 rounded-xl border border-amber-200">
+                    <div class="flex items-center gap-2">
+                        <span class="text-sm font-black text-amber-900">🎙️ ひょうし（だいめい・なまえ）ろくおん</span>
+                        <span id="recStatus0" class="text-xs font-bold text-slate-500">まだ ろくおん していません</span>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" id="recBtn0" onclick="toggleRecording(0)" class="bg-red-500 hover:bg-red-600 text-white font-bold text-xs py-1.5 px-3 rounded-xl shadow-sm transition-all active:scale-95">
+                            🔴 じぶんのこえを ろくおん
+                        </button>
+                        <button type="button" id="playRecBtn0" onclick="playRecordedAudio(0)" class="hidden bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs py-1.5 px-3 rounded-xl shadow-sm transition-all active:scale-95">
+                            ▶️ きいてみる
+                        </button>
+                        <button type="button" id="delRecBtn0" onclick="deleteRecordedAudio(0)" class="hidden bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-xs py-1.5 px-2.5 rounded-xl transition-all">
+                            🗑️ けす
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3つの場面入力カード -->
+            <div class="bg-white rounded-3xl p-4 sm:p-6 card-shadow border-2 border-sky-200 space-y-5">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b-2 border-dashed border-sky-100 pb-3">
+                    <h2 class="text-base sm:text-lg font-black text-sky-900 flex items-center gap-2">
+                        <span>📝</span> <span>３つの ばめんを かこう！</span>
+                    </h2>
+                    <!-- まとめて整えるボタン -->
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" onclick="applyAutoPunctuationToAll()" class="bg-sky-100 hover:bg-sky-200 text-sky-900 border border-sky-300 font-bold text-xs py-1.5 px-3 rounded-xl transition-all active:scale-95">
+                            ✏️ まとめて「、」「。」「 」を いれる！
+                        </button>
+                        <button type="button" onclick="applyGrade12KanjiToAll()" class="bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 font-bold text-xs py-1.5 px-3 rounded-xl transition-all active:scale-95">
+                            🉐 まとめて かん字に そろえる！
+                        </button>
+                    </div>
+                </div>
+
+                <!-- ばめん１【はじめ】 -->
+                <div class="bg-sky-50/70 p-4 rounded-2xl border-2 border-sky-200 space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="bg-sky-500 text-white font-black text-xs px-2.5 py-1 rounded-lg">ばめん１【はじめ】</span>
+                            <span class="font-bold text-sky-900 text-sm sm:text-base">いつ・どこで・だれが（しゅじんこうの しょうかい）</span>
+                        </div>
+                        <button type="button" id="voiceBtn1" onclick="startVoiceDictation('scene1Input', 'voiceBtn1')" class="bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs sm:text-sm py-1.5 px-3.5 rounded-xl shadow-sm transition-all flex items-center gap-1.5 active:scale-95">
+                            <span>🎤</span><span>こえで ぶんを いれる</span>
+                        </button>
+                    </div>
+                    <textarea id="scene1Input" rows="3" placeholder="れい：ある日、ひろい 森の 中に、ちいさな うさぎが いました。" class="w-full p-3 rounded-xl border-2 border-sky-300 focus:border-sky-500 focus:outline-none text-base sm:text-lg font-bold bg-white leading-relaxed"></textarea>
+                    <!-- ばめん１の文章ととのえボタン -->
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="applyAutoPunctuationToScene(1)" class="bg-sky-100 hover:bg-sky-200 text-sky-900 border border-sky-300 font-bold text-xs py-1.5 px-3 rounded-xl shadow-sm transition-all active:scale-95">
+                            ✏️ 「、」「。」「 」を いれる
+                        </button>
+                        <button type="button" onclick="applyGrade12KanjiToScene(1)" class="bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 font-bold text-xs py-1.5 px-3 rounded-xl shadow-sm transition-all active:scale-95">
+                            🉐 かん字に そろえる
+                        </button>
+                    </div>
+                    <!-- ばめん１ ろくおんバー -->
+                    <div class="flex flex-wrap items-center justify-between gap-2 bg-white/90 p-2.5 rounded-xl border border-sky-200">
+                        <div class="flex items-center gap-2">
+                            <span class="text-sm font-black text-sky-800">🎙️ よみあげろくおん</span>
+                            <span id="recStatus1" class="text-xs font-bold text-slate-500">まだ ろくおん していません</span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button type="button" id="recBtn1" onclick="toggleRecording(1)" class="bg-red-500 hover:bg-red-600 text-white font-bold text-xs py-1.5 px-3 rounded-xl shadow-sm transition-all active:scale-95">
+                                🔴 じぶんのこえを ろくおん
+                            </button>
+                            <button type="button" id="playRecBtn1" onclick="playRecordedAudio(1)" class="hidden bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs py-1.5 px-3 rounded-xl shadow-sm transition-all active:scale-95">
+                                ▶️ きいてみる
+                            </button>
+                            <button type="button" id="delRecBtn1" onclick="deleteRecordedAudio(1)" class="hidden bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-xs py-1.5 px-2.5 rounded-xl transition-all">
+                                🗑️ けす
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ばめん２【なか】 -->
+                <div class="bg-emerald-50/70 p-4 rounded-2xl border-2 border-emerald-200 space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="bg-emerald-500 text-white font-black text-xs px-2.5 py-1 rounded-lg">ばめん２【なか】</span>
+                            <span class="font-bold text-emerald-900 text-sm sm:text-base">なにが おきた？（できごと・かいわ「 」）</span>
+                        </div>
+                        <button type="button" id="voiceBtn2" onclick="startVoiceDictation('scene2Input', 'voiceBtn2')" class="bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs sm:text-sm py-1.5 px-3.5 rounded-xl shadow-sm transition-all flex items-center gap-1.5 active:scale-95">
+                            <span>🎤</span><span>こえで ぶんを いれる</span>
+                        </button>
+                    </div>
+                    <textarea id="scene2Input" rows="3" placeholder="れい：すると、くもの 上に おいしそうな ケーキが 見えました。「たべてみたいな。」と うさぎは 言いました。" class="w-full p-3 rounded-xl border-2 border-emerald-300 focus:border-emerald-500 focus:outline-none text-base sm:text-lg font-bold bg-white leading-relaxed"></textarea>
+                    <!-- ばめん２の文章ととのえボタン -->
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="applyAutoPunctuationToScene(2)" class="bg-sky-100 hover:bg-sky-200 text-sky-900 border border-sky-300 font-bold text-xs py-1.5 px-3 rounded-xl shadow-sm transition-all active:scale-95">
+                            ✏️ 「、」「。」「 」を いれる
+                        </button>
+                        <button type="button" onclick="applyGrade12KanjiToScene(2)" class="bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 font-bold text-xs py-1.5 px-3 rounded-xl shadow-sm transition-all active:scale-95">
+                            🉐 かん字に そろえる
+                        </button>
+                    </div>
+                    <!-- ばめん２ ろくおんバー -->
+                    <div class="flex flex-wrap items-center justify-between gap-2 bg-white/90 p-2.5 rounded-xl border border-emerald-200">
+                        <div class="flex items-center gap-2">
+                            <span class="text-sm font-black text-emerald-800">🎙️ よみあげろくおん</span>
+                            <span id="recStatus2" class="text-xs font-bold text-slate-500">まだ ろくおん していません</span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button type="button" id="recBtn2" onclick="toggleRecording(2)" class="bg-red-500 hover:bg-red-600 text-white font-bold text-xs py-1.5 px-3 rounded-xl shadow-sm transition-all active:scale-95">
+                                🔴 じぶんのこえを ろくおん
+                            </button>
+                            <button type="button" id="playRecBtn2" onclick="playRecordedAudio(2)" class="hidden bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs py-1.5 px-3 rounded-xl shadow-sm transition-all active:scale-95">
+                                ▶️ きいてみる
+                            </button>
+                            <button type="button" id="delRecBtn2" onclick="deleteRecordedAudio(2)" class="hidden bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-xs py-1.5 px-2.5 rounded-xl transition-all">
+                                🗑️ けす
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ばめん３【おわり】 -->
+                <div class="bg-purple-50/70 p-4 rounded-2xl border-2 border-purple-200 space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="bg-purple-500 text-white font-black text-xs px-2.5 py-1 rounded-lg">ばめん３【おわり】</span>
+                            <span class="font-bold text-purple-900 text-sm sm:text-base">どうなった？（きもち・まとめ）</span>
+                        </div>
+                        <button type="button" id="voiceBtn3" onclick="startVoiceDictation('scene3Input', 'voiceBtn3')" class="bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs sm:text-sm py-1.5 px-3.5 rounded-xl shadow-sm transition-all flex items-center gap-1.5 active:scale-95">
+                            <span>🎤</span><span>こえで ぶんを いれる</span>
+                        </button>
+                    </div>
+                    <textarea id="scene3Input" rows="3" placeholder="れい：さいごに、友だちの りすと いっしょに ケーキを 食べて、とても うれしくなりました。" class="w-full p-3 rounded-xl border-2 border-purple-300 focus:border-purple-500 focus:outline-none text-base sm:text-lg font-bold bg-white leading-relaxed"></textarea>
+                    <!-- ばめん３の文章ととのえボタン -->
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" onclick="applyAutoPunctuationToScene(3)" class="bg-sky-100 hover:bg-sky-200 text-sky-900 border border-sky-300 font-bold text-xs py-1.5 px-3 rounded-xl shadow-sm transition-all active:scale-95">
+                            ✏️ 「、」「。」「 」を いれる
+                        </button>
+                        <button type="button" onclick="applyGrade12KanjiToScene(3)" class="bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 font-bold text-xs py-1.5 px-3 rounded-xl shadow-sm transition-all active:scale-95">
+                            🉐 かん字に そろえる
+                        </button>
+                    </div>
+                    <!-- ばめん３ ろくおんバー -->
+                    <div class="flex flex-wrap items-center justify-between gap-2 bg-white/90 p-2.5 rounded-xl border border-purple-200">
+                        <div class="flex items-center gap-2">
+                            <span class="text-sm font-black text-purple-800">🎙️ よみあげろくおん</span>
+                            <span id="recStatus3" class="text-xs font-bold text-slate-500">まだ ろくおん していません</span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button type="button" id="recBtn3" onclick="toggleRecording(3)" class="bg-red-500 hover:bg-red-600 text-white font-bold text-xs py-1.5 px-3 rounded-xl shadow-sm transition-all active:scale-95">
+                                🔴 じぶんのこえを ろくおん
+                            </button>
+                            <button type="button" id="playRecBtn3" onclick="playRecordedAudio(3)" class="hidden bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs py-1.5 px-3 rounded-xl shadow-sm transition-all active:scale-95">
+                                ▶️ きいてみる
+                            </button>
+                            <button type="button" id="delRecBtn3" onclick="deleteRecordedAudio(3)" class="hidden bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-xs py-1.5 px-2.5 rounded-xl transition-all">
+                                🗑️ けす
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 絵のタッチ選択カード -->
+            <div class="bg-white rounded-3xl p-4 sm:p-6 card-shadow border-2 border-pink-200 space-y-3">
+                <h2 class="text-base sm:text-lg font-black text-pink-800 flex items-center gap-2">
+                    <span>🎨</span> <span>えの タッチを えらぼう！</span>
+                </h2>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3" id="styleSelectorGrid">
+                    <button type="button" data-style="ehon" onclick="selectArtStyle('ehon')" class="style-card p-3 rounded-2xl border-2 text-left transition-all active:scale-95">
+                        <div class="text-2xl mb-1">🌸</div>
+                        <div class="font-black text-sm">やさしい えほん</div>
+                        <div class="text-[11px] opacity-80">ふんわり 水彩ふう</div>
+                    </button>
+                    <button type="button" data-style="crayon" onclick="selectArtStyle('crayon')" class="style-card p-3 rounded-2xl border-2 text-left transition-all active:scale-95">
+                        <div class="text-2xl mb-1">🖍️</div>
+                        <div class="font-black text-sm">クレヨン画</div>
+                        <div class="text-[11px] opacity-80">てがき 画用紙ふう</div>
+                    </button>
+                    <button type="button" data-style="anime" onclick="selectArtStyle('anime')" class="style-card p-3 rounded-2xl border-2 text-left transition-all active:scale-95">
+                        <div class="text-2xl mb-1">✨</div>
+                        <div class="font-black text-sm">げんきな アニメ</div>
+                        <div class="text-[11px] opacity-80">くっきり キラキラ</div>
+                    </button>
+                    <button type="button" data-style="clay" onclick="selectArtStyle('clay')" class="style-card p-3 rounded-2xl border-2 text-left transition-all active:scale-95">
+                        <div class="text-2xl mb-1">🧸</div>
+                        <div class="font-black text-sm">ねんどの せかい</div>
+                        <div class="text-[11px] opacity-80">ぷっくり 立体ふう</div>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 評価チェック＆動画生成アクションボタン -->
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 pt-1">
+                <button type="button" onclick="evaluateStory()" class="bg-gradient-to-r from-indigo-500 to-purple-500 hover:from-indigo-600 hover:to-purple-600 text-white font-black text-base sm:text-lg py-3.5 px-6 rounded-2xl shadow-lg transition-all active:scale-95 flex items-center justify-center gap-2">
+                    <span>🔍</span><span>おはなしチェック（S・AA・A ひょうか）</span>
+                </button>
+                <button type="button" onclick="generateTheater()" class="bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 hover:from-amber-600 hover:to-rose-600 text-white font-black text-base sm:text-lg py-3.5 px-8 rounded-2xl shadow-lg transition-all active:scale-95 flex items-center justify-center gap-2">
+                    <span>🎬</span><span>おはなしシアターを つくる！</span>
+                </button>
+            </div>
+
+            <!-- S → AA → A 評価添削パネル -->
+            <div id="evaluationResult" class="hidden bg-white rounded-3xl p-5 sm:p-6 card-shadow border-4 border-indigo-200 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b-2 border-indigo-100 pb-3">
+                    <div class="flex items-center gap-3">
+                        <div id="evalRankBadge" class="w-16 h-16 rounded-2xl flex items-center justify-center font-black text-3xl text-white shadow-md bg-gradient-to-br from-amber-400 to-orange-500">
+                            S
+                        </div>
+                        <div>
+                            <div class="text-xs font-bold text-indigo-500">おはなしめいじん チェック</div>
+                            <h3 id="evalRankTitle" class="text-lg sm:text-xl font-black text-slate-800">すばらしい！おはなしめいじん！</h3>
+                        </div>
+                    </div>
+                    <button type="button" onclick="document.getElementById('evaluationResult').classList.add('hidden')" class="text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-600 px-3 py-1.5 rounded-xl">
+                        ✖️ とじる
+                    </button>
+                </div>
+                <div id="evalChecklist" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+                <div id="evalAdviceBox" class="bg-indigo-50 border-2 border-indigo-200 rounded-2xl p-3.5 text-sm font-bold text-indigo-900 leading-relaxed"></div>
+            </div>
+        </section>
+
+        <!-- ==================== 画面２：おはなしシアター＆横並び修正パネル ==================== -->
+        <section id="theaterView" class="hidden">
+            <!-- 修正パネルが開いているときだけ lg:grid-cols-12 で横並び2画面にする -->
+            <div id="theaterLayoutGrid" class="grid grid-cols-1 gap-5 items-start">
+
+                <!-- 左側：動画シアター本体（修正パネル表示時は sticky で追従） -->
+                <div id="theaterStageColumn" class="space-y-4">
+                    <div class="bg-white rounded-3xl p-3.5 sm:p-5 card-shadow border-4 border-amber-300 space-y-3.5">
+                        <!-- シアター上部ヘッダー -->
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <span id="currentSceneBadge" class="bg-amber-500 text-white font-black text-xs sm:text-sm px-3 py-1 rounded-xl shadow-sm">
+                                    ひょうし
+                                </span>
+                                <h2 id="theaterTitleDisplay" class="font-black text-base sm:text-lg text-slate-800 truncate max-w-[220px] sm:max-w-md">
+                                    おはなしシアター
+                                </h2>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <button type="button" id="toggleCustomizeBtn" onclick="toggleCustomizePanel()" class="bg-pink-500 hover:bg-pink-600 text-white font-black text-xs sm:text-sm py-2 px-3.5 rounded-xl shadow-sm transition-all active:scale-95 flex items-center gap-1.5">
+                                    <span>🎨</span><span>えを こまかく なおす</span>
+                                </button>
+                                <button type="button" onclick="switchView('editor')" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs sm:text-sm py-2 px-3 rounded-xl transition-all">
+                                    ✏️ ぶんを なおす
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- 16:9 レスポンシブキャンバス枠 -->
+                        <div id="canvasWrapper" class="relative w-full aspect-video rounded-2xl overflow-hidden bg-amber-50 border-2 border-amber-200 shadow-inner">
+                            <canvas id="storyCanvas"></canvas>
+                            <!-- 録音音声再生中インジケーター -->
+                            <div id="audioPlayingBadge" class="hidden absolute top-3 right-3 bg-rose-500/90 text-white text-xs font-black px-3 py-1.5 rounded-full shadow-md flex items-center gap-1.5">
+                                <span class="animate-bounce">🔊</span><span>じぶんの こえ さいせいちゅう</span>
+                            </div>
+                        </div>
+
+                        <!-- 字幕テキスト表示ボックス -->
+                        <div class="bg-amber-50/90 border-2 border-amber-200 rounded-2xl p-3.5 sm:p-4 min-h-[76px] flex items-center justify-center text-center">
+                            <p id="subtitleText" class="text-base sm:text-xl font-black text-slate-800 leading-relaxed"></p>
+                        </div>
+
+                        <!-- 紙芝居コントロールバー -->
+                        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <button type="button" id="playPauseBtn" onclick="togglePlayTheater()" class="bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white font-black text-sm sm:text-base py-2.5 px-5 rounded-xl shadow-md transition-all active:scale-95">
+                                    ▶️ さいせい
+                                </button>
+                                <button type="button" onclick="prevSlide()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-black text-xs sm:text-sm py-2.5 px-3.5 rounded-xl transition-all active:scale-95">
+                                    ⏮️ まえ
+                                </button>
+                                <button type="button" onclick="nextSlide()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-black text-xs sm:text-sm py-2.5 px-3.5 rounded-xl transition-all active:scale-95">
+                                    つぎ ⏭️
+                                </button>
+                                <button type="button" onclick="restartTheater()" class="bg-amber-100 hover:bg-amber-200 text-amber-900 font-black text-xs sm:text-sm py-2.5 px-3.5 rounded-xl transition-all active:scale-95">
+                                    🔄 さいしょから
+                                </button>
+                            </div>
+
+                            <!-- 場面ジャンプドット -->
+                            <div class="flex items-center gap-1.5" id="slideNavDots">
+                                <button type="button" onclick="goToSlide(0)" data-slide="0" class="slide-dot px-2.5 py-1.5 rounded-lg text-xs font-black transition-all">ひょうし</button>
+                                <button type="button" onclick="goToSlide(1)" data-slide="1" class="slide-dot px-2.5 py-1.5 rounded-lg text-xs font-black transition-all">１</button>
+                                <button type="button" onclick="goToSlide(2)" data-slide="2" class="slide-dot px-2.5 py-1.5 rounded-lg text-xs font-black transition-all">２</button>
+                                <button type="button" onclick="goToSlide(3)" data-slide="3" class="slide-dot px-2.5 py-1.5 rounded-lg text-xs font-black transition-all">３</button>
+                                <button type="button" onclick="goToSlide(4)" data-slide="4" class="slide-dot px-2.5 py-1.5 rounded-lg text-xs font-black transition-all">おわり</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 右側：えをこまかく直すパネル（開いたとき横並び表示） -->
+                <aside id="customizePanel" class="hidden bg-white rounded-3xl p-4 sm:p-5 card-shadow border-4 border-pink-300 space-y-4 lg:max-h-[82vh] lg:overflow-y-auto custom-scroll">
+                    <!-- パネルヘッダー -->
+                    <div class="flex items-center justify-between gap-2 border-b-2 border-pink-100 pb-2.5">
+                        <h3 class="text-base font-black text-pink-800 flex items-center gap-1.5">
+                            <span>🎨</span><span>えを こまかく なおす</span>
+                        </h3>
+                        <button type="button" onclick="toggleCustomizePanel(false)" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-black text-xs py-1.5 px-3 rounded-xl transition-all">
+                            ✖️ とじる
+                        </button>
+                    </div>
+
+                    <!-- 場面タブ（１・２・３） -->
+                    <div class="grid grid-cols-3 gap-2">
+                        <button type="button" id="editTab1" onclick="selectEditScene(1)" class="py-2 rounded-xl font-black text-xs sm:text-sm transition-all border-2">
+                            ばめん１
+                        </button>
+                        <button type="button" id="editTab2" onclick="selectEditScene(2)" class="py-2 rounded-xl font-black text-xs sm:text-sm transition-all border-2">
+                            ばめん２
+                        </button>
+                        <button type="button" id="editTab3" onclick="selectEditScene(3)" class="py-2 rounded-xl font-black text-xs sm:text-sm transition-all border-2">
+                            ばめん３
+                        </button>
+                    </div>
+
+                    <!-- いましゅうせいちゅう サマリーバー -->
+                    <div id="editSummaryBar" class="bg-pink-50 border-2 border-pink-200 rounded-2xl p-2.5 text-xs font-black text-pink-900 leading-relaxed">
+                        いま しゅうせいちゅう：ばめん１
+                    </div>
+
+                    <!-- タッチ切り替え（ここでもすぐ変えられる） -->
+                    <div class="space-y-1.5">
+                        <div class="text-xs font-black text-slate-700">🖌️ えの タッチ</div>
+                        <div id="panelStyleButtons" class="grid grid-cols-2 gap-1.5"></div>
+                    </div>
+
+                    <!-- しゅじんこう選択 -->
+                    <div class="space-y-1.5">
+                        <div class="text-xs font-black text-slate-700">🐾 しゅじんこう</div>
+                        <div id="charButtons" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-1.5"></div>
+                    </div>
+
+                    <!-- ひょうじょう選択 -->
+                    <div class="space-y-1.5">
+                        <div class="text-xs font-black text-slate-700">😊 ひょうじょう</div>
+                        <div id="moodButtons" class="grid grid-cols-3 gap-1.5"></div>
+                    </div>
+
+                    <!-- ばしょ（はいけい）選択 -->
+                    <div class="space-y-1.5">
+                        <div class="text-xs font-black text-slate-700">🏞️ ばしょ（はいけい）</div>
+                        <div id="bgButtons" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-1.5"></div>
+                    </div>
+
+                    <!-- もちもの選択 -->
+                    <div class="space-y-1.5">
+                        <div class="text-xs font-black text-slate-700">🎁 もちもの・アイテム</div>
+                        <div id="propButtons" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-1.5"></div>
+                    </div>
+
+                    <!-- 大きさ・位置スライダー -->
+                    <div class="bg-slate-50 rounded-2xl p-3 border border-slate-200 space-y-2.5">
+                        <div class="text-xs font-black text-slate-700">📐 しゅじんこうの おおきさ・いち</div>
+                        <div>
+                            <div class="flex justify-between text-[11px] font-bold text-slate-600 mb-0.5">
+                                <span>おおきさ</span><span id="scaleValLabel">100%</span>
+                            </div>
+                            <input type="range" id="charScaleSlider" min="60" max="150" value="100" oninput="updateSceneSlider('scale', this.value)" class="w-full accent-pink-500">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-[11px] font-bold text-slate-600 mb-0.5">
+                                <span>よこの いち（ひだり ⇔ みぎ）</span><span id="posXValLabel">50%</span>
+                            </div>
+                            <input type="range" id="charPosXSlider" min="18" max="82" value="50" oninput="updateSceneSlider('x', this.value)" class="w-full accent-pink-500">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-[11px] font-bold text-slate-600 mb-0.5">
+                                <span>たての いち（うえ ⇔ した）</span><span id="posYValLabel">64%</span>
+                            </div>
+                            <input type="range" id="charPosYSlider" min="35" max="82" value="64" oninput="updateSceneSlider('y', this.value)" class="w-full accent-pink-500">
+                        </div>
+                    </div>
+                </aside>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        // ==================== アプリ全体の状態管理 ====================
+        const appState = {
+            view: 'editor', // 'editor' | 'theater'
+            artStyle: 'ehon', // 'ehon' | 'crayon' | 'anime' | 'clay'
+            customizeOpen: false,
+            editSceneNum: 1, // 1, 2, 3
+            currentSlide: 0, // 0:ひょうし, 1:ばめん1, 2:ばめん2, 3:ばめん3, 4:おわり
+            isPlaying: false,
+            slideTimer: null,
+            animFrameId: null,
+            animTime: 0,
+            title: '',
+            author: '',
+            scenes: {
+                1: { text: '', char: 'rabbit', mood: 'happy', bg: 'forest', prop: 'none', scale: 100, x: 50, y: 64 },
+                2: { text: '', char: 'rabbit', mood: 'surprised', bg: 'sky', prop: 'cake', scale: 100, x: 50, y: 64 },
+                3: { text: '', char: 'rabbit', mood: 'excited', bg: 'forest', prop: 'cake', scale: 105, x: 50, y: 64 }
+            },
+            // 録音音声データ（0:ひょうし, 1〜3:各ばめん）
+            recordings: {
+                0: { blobUrl: null, audio: null },
+                1: { blobUrl: null, audio: null },
+                2: { blobUrl: null, audio: null },
+                3: { blobUrl: null, audio: null }
+            },
+            activeRecorder: null,
+            activeRecScene: null,
+            activeAudioEl: null
+        };
+
+        // 選択肢マスターデータ
+        const ART_STYLES = [
+            { id: 'ehon', label: '🌸 えほん' },
+            { id: 'crayon', label: '🖍️ クレヨン' },
+            { id: 'anime', label: '✨ アニメ' },
+            { id: 'clay', label: '🧸 ねんど' }
+        ];
+
+        const CHAR_OPTIONS = [
+            { id: 'rabbit', label: '🐰 うさぎ', keywords: ['うさぎ', 'ウサギ'] },
+            { id: 'bear', label: '🐻 くま', keywords: ['くま', 'クマ'] },
+            { id: 'cat', label: '🐱 ねこ', keywords: ['ねこ', 'ネコ'] },
+            { id: 'dog', label: '🐶 いぬ', keywords: ['いぬ', 'イヌ', '犬'] },
+            { id: 'squirrel', label: '🐿️ りす', keywords: ['りす', 'リス'] },
+            { id: 'bird', label: '🐦 とり', keywords: ['とり', 'トリ', '鳥', 'ことり', 'ひよこ'] },
+            { id: 'dino', label: '🦖 きょうりゅう', keywords: ['きょうりゅう', '恐竜', '怪獣', 'かいじゅう'] },
+            { id: 'robot', label: '🤖 ロボット', keywords: ['ロボット', 'ろぼっと'] },
+            { id: 'girl', label: '👧 おんなのこ', keywords: ['おんなのこ', '女の子', '少女', 'はなこ'] },
+            { id: 'boy', label: '👦 おとこのこ', keywords: ['おとこのこ', '男の子', '少年', 'たろう'] }
+        ];
+
+        const MOOD_OPTIONS = [
+            { id: 'happy', label: '😊 にこにこ', keywords: ['うれし', 'たのし', 'にこにこ', 'わら', 'えがお', 'しあわせ'] },
+            { id: 'surprised', label: '😲 びっくり', keywords: ['びっくり', 'おどろ', 'なんと', 'わあっ', 'えっ', 'ふしぎ'] },
+            { id: 'sad', label: '😢 かなしい', keywords: ['かなし', 'ないて', 'なき', 'さびし', 'こまっ', 'しんぱい'] },
+            { id: 'angry', label: '😠 おこる', keywords: ['おこっ', 'ぷんぷん', 'いやだ', 'だめ'] },
+            { id: 'excited', label: '🤩 わくわく', keywords: ['わくわく', 'やった', 'すごい', 'おいし', 'だいすき', '大すき'] },
+            { id: 'sleepy', label: '😴 ねむい', keywords: ['ねむ', 'ぐうぐう', 'おやすみ', 'ねて'] }
+        ];
+
+        const BG_OPTIONS = [
+            { id: 'forest', label: '🌲 もり', keywords: ['もり', '森', 'はやし', '林', '木', 'こうえん'] },
+            { id: 'sky', label: '☁️ そら・くも', keywords: ['そら', '空', 'くも', '雲', 'にじ', 'とんで'] },
+            { id: 'sea', label: '🌊 うみ', keywords: ['うみ', '海', 'すなはま', 'およぐ', 'さかな', 'ふね', 'かわ', '川'] },
+            { id: 'town', label: '🏘️ まち', keywords: ['まち', '町', 'みち', 'がっこう', '学校', 'おみせ'] },
+            { id: 'mountain', label: '⛰️ やま', keywords: ['やま', '山', 'おか', 'のぼ'] },
+            { id: 'house', label: '🏠 おうち', keywords: ['うち', '家', 'へや', 'ベッド'] },
+            { id: 'night', label: '🌙 よぞら', keywords: ['よる', '夜', 'ほし', '星', 'つき', '月', 'よぞら'] },
+            { id: 'space', label: '🚀 うちゅう', keywords: ['うちゅう', '宇宙', 'ロケット', 'ちきゅう'] }
+        ];
+
+        const PROP_OPTIONS = [
+            { id: 'none', label: '✖️ なし', keywords: [] },
+            { id: 'cake', label: '🍰 ケーキ', keywords: ['ケーキ', 'けーき', 'おかし', 'たべ', '食べ', 'パン', 'ドーナツ'] },
+            { id: 'flower', label: '🌷 おはな', keywords: ['はな', '花', 'チューリップ', 'さくら', 'たんぽぽ'] },
+            { id: 'star', label: '⭐ ほし', keywords: ['ほし', '星', 'きらきら', 'ひかり', '光'] },
+            { id: 'treasure', label: '💎 たからばこ', keywords: ['たから', '宝', 'はこ', 'プレゼント', 'ほうせき'] },
+            { id: 'balloon', label: '🎈 ふうせん', keywords: ['ふうせん', '風船', 'ボール', 'シャボン'] },
+            { id: 'book', label: '📖 えほん', keywords: ['ほん', '本', 'えほん', 'てがみ', 'ちず'] },
+            { id: 'rainbow', label: '🌈 にじ', keywords: ['にじ', '虹'] }
+        ];
+
+        // ==================== トースト通知（alert代替） ====================
+        function showMessage(text, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            if (!container) return;
+            const toast = document.createElement('div');
+            const colors = {
+                success: 'bg-emerald-600 text-white border-emerald-400',
+                error: 'bg-rose-600 text-white border-rose-400',
+                info: 'bg-slate-800 text-white border-slate-600'
+            };
+            toast.className = `pointer-events-auto px-4 py-3 rounded-2xl border-2 shadow-xl font-bold text-sm text-center transition-all duration-300 ${colors[type] || colors.info}`;
+            toast.textContent = text;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(-8px)';
+                setTimeout(() => toast.remove(), 300);
+            }, 3200);
+        }
+
+        // ==================== 1・2年生配当漢字（240字）変換ロジック（高精度版） ====================
+        // 小学3年生以上のよく使う漢字・熟語を、自然なひらがな・1〜2年漢字まじり表記へ変換（未習漢字を○にはしない）
+        const ABOVE_GRADE2_DICT = [
+            // 熟語・複合語（長い順に優先変換）
+            ['不思議', 'ふしぎ'], ['一生懸命', 'いっしょうけんめい'], ['ありがとう', 'ありがとう'],
+            ['有難う', 'ありがとう'], ['大好き', '大すき'], ['食べ物', '食べもの'], ['飲み物', 'のみもの'],
+            ['友達', '友だち'], ['一緒', 'いっしょ'], ['本当', 'ほんとう'], ['一番', '一ばん'],
+            ['全部', 'ぜんぶ'], ['突然', 'とつぜん'], ['急いで', 'いそいで'], ['笑顔', 'えがお'],
+            ['元気', '元気'], ['大切', '大せつ'], ['大変', '大へん'], ['大丈夫', 'だいじょうぶ'],
+            ['物語', 'ものがたり'], ['冒険', 'ぼうけん'], ['秘密', 'ひみつ'], ['魔法', 'まほう'],
+            ['約束', 'やくそく'], ['宝物', 'たからもの'], ['宝箱', 'たからばこ'], ['遊園地', 'ゆうえんち'],
+            ['動物園', 'どうぶつえん'], ['水族館', 'すいぞくかん'], ['図書館', 'としょかん'],
+            ['公園', 'こうえん'], ['運動', 'うんどう'], ['勉強', 'べんきょう'], ['宿題', 'しゅくだい'],
+            ['家族', 'かぞく'], ['両親', 'りょうしん'], ['お母さん', 'お母さん'], ['お父さん', 'お父さん'],
+            ['お姉さん', 'おねえさん'], ['お兄さん', 'おにいさん'], ['妹', '妹'], ['弟', '弟'],
+            ['先生', '先生'], ['仲間', 'なかま'], ['動物', 'どうぶつ'], ['植物', 'しょくぶつ'],
+            ['季節', 'きせつ'], ['天気', '天気'], ['太陽', 'たいよう'], ['宇宙', 'うちゅう'],
+            ['地球', 'ちきゅう'], ['世界', 'せかい'], ['自然', 'しぜん'], ['景色', 'けしき'],
+            ['場所', 'ばしょ'], ['方向', 'ほうこう'], ['反対', 'はんたい'], ['安全', 'あんぜん'],
+            ['危険', 'きけん'], ['注意', 'ちゅうい'], ['準備', 'じゅんび'], ['開始', 'かいし'],
+            ['終了', 'しゅうりょう'], ['成功', 'せいこう'], ['失敗', 'しっぱい'], ['応援', 'おうえん'],
+            ['感謝', 'かんしゃ'], ['感動', 'かんどう'], ['安心', 'あんしん'], ['心配', 'しんぱい'],
+            ['元気', '元気'], ['勇気', 'ゆうき'], ['気持ち', 'きもち'], ['気分', 'きぶん'],
+            ['最初', 'さいしょ'], ['最後', 'さいご'], ['途中', 'とちゅう'], ['昔々', 'むかしむかし'],
+            ['昔', 'むかし'], ['最近', 'さいきん'], ['未来', 'みらい'], ['明日', 'あした'],
+            ['昨日', 'きのう'], ['今日', 'きょう'], ['今年', 'ことし'], ['来年', 'らいねん'],
+            ['去年', 'きょねん'], ['毎日', '毎日'], ['毎週', 'まいしゅう'], ['毎年', 'まいとし'],
+            ['綺麗', 'きれい'], ['素敵', 'すてき'], ['可愛い', 'かわいい'], ['美味しい', 'おいしい'],
+            ['優しい', 'やさしい'], ['嬉しい', 'うれしい'], ['楽しい', '楽しい'], ['悲しい', 'かなしい'],
+            ['寂しい', 'さびしい'], ['怖い', 'こわい'], ['恐ろしい', 'おそろしい'], ['面白い', 'おもしろい'],
+            ['素晴らしい', 'すばらしい'], ['眩しい', 'まぶしい'], ['暖かい', 'あたたかい'], ['温かい', 'あたたかい'],
+            ['涼しい', 'すずしい'], ['寒い', 'さむい'], ['暑い', 'あつい'], ['熱い', 'あつい'],
+            ['冷たい', 'つめたい'], ['甘い', 'あまい'], ['辛い', 'からい'], ['苦い', 'にがい'],
+            ['柔らかい', 'やわらかい'], ['硬い', 'かたい'], ['重い', 'おもい'], ['軽い', 'かるい'],
+            ['速い', 'はやい'], ['遅い', 'おそい'], ['深い', 'ふかい'], ['浅い', 'あさい'],
+            ['狭い', 'せまい'], ['暗い', 'くらい'], ['静か', 'しずか'], ['賑やか', 'にぎやか'],
+            ['後ろ', 'うしろ'], ['横', 'よこ'], ['隣', 'となり'], ['向こう', 'むこう'],
+            ['奥', 'おく'], ['端', 'はし'], ['隅', 'すみ'], ['真ん中', 'まんなか'],
+            ['近く', '近く'], ['遠く', '遠く'],
+            // 動詞・表現（送り仮名ごと安全にひらがな化）
+            ['遊び', 'あそび'], ['遊ぶ', 'あそぶ'], ['遊んだ', 'あそんだ'], ['遊んで', 'あそんで'],
+            ['笑い', 'わらい'], ['笑う', 'わらう'], ['笑った', 'わらった'], ['笑って', 'わらって'],
+            ['泣き', 'なき'], ['泣く', 'なく'], ['泣いた', 'ないた'], ['泣いて', 'ないて'],
+            ['怒り', 'おこり'], ['怒る', 'おこる'], ['怒った', 'おこった'], ['怒って', 'おこって'],
+            ['驚き', 'おどろき'], ['驚く', 'おどろく'], ['驚いた', 'おどろいた'], ['驚いて', 'おどろいて'],
+            ['叫び', 'さけび'], ['叫ぶ', 'さけぶ'], ['叫んだ', 'さけんだ'], ['叫んで', 'さけんで'],
+            ['喜び', 'よろこび'], ['喜ぶ', 'よろこぶ'], ['喜んだ', 'よろこんだ'], ['喜んで', 'よろこんで'],
+            ['飛び', 'とび'], ['飛ぶ', 'とぶ'], ['飛んだ', 'とんだ'], ['飛んで', 'とんで'],
+            ['泳ぎ', 'およぎ'], ['泳ぐ', 'およぐ'], ['泳いだ', 'およいだ'], ['泳いで', 'およいで'],
+            ['登り', 'のぼり'], ['登る', 'のぼる'], ['登った', 'のぼった'], ['登って', 'のぼって'],
+            ['降り', 'おり'], ['降りる', 'おりる'], ['降りた', 'おりた'], ['降りて', 'おりて'],
+            ['落ち', 'おち'], ['落ちる', 'おちる'], ['落ちた', 'おちた'], ['落ちて', 'おちて'],
+            ['運び', 'はこび'], ['運ぶ', 'はこぶ'], ['運んだ', 'はこんだ'], ['運んで', 'はこんで'],
+            ['探し', 'さがし'], ['探す', 'さがす'], ['探した', 'さがした'], ['探して', 'さがして'],
+            ['助け', 'たすけ'], ['助ける', 'たすける'], ['助けた', 'たすけた'], ['助けて', 'たすけて'],
+            ['守り', 'まもり'], ['守る', 'まもる'], ['守った', 'まもった'], ['守って', 'まもって'],
+            ['渡し', 'わたし'], ['渡す', 'わたす'], ['渡した', 'わたした'], ['渡して', 'わたして'],
+            ['届け', 'とどけ'], ['届ける', 'とどける'], ['届けた', 'とどけた'], ['届けて', 'とどけて'],
+            ['育て', 'そだて'], ['育てる', 'そだてる'], ['育てた', 'そだてた'], ['育てて', 'そだてて'],
+            ['集め', 'あつめ'], ['集める', 'あつめる'], ['集めた', 'あつめた'], ['集めて', 'あつめて'],
+            ['集まり', 'あつまり'], ['集まる', 'あつまる'], ['集まった', 'あつまった'],
+            ['始まり', 'はじまり'], ['始まる', 'はじまる'], ['始まった', 'はじまった'],
+            ['始め', 'はじめ'], ['始める', 'はじめる'], ['始めた', 'はじめた'],
+            ['終わり', 'おわり'], ['終わる', 'おわる'], ['終わった', 'おわった'],
+            ['決め', 'きめ'], ['決める', 'きめる'], ['決めた', 'きめた'], ['決めて', 'きめて'],
+            ['変わり', 'かわり'], ['変わる', 'かわる'], ['変わった', 'かわった'],
+            ['調べ', 'しらべ'], ['調べる', 'しらべる'], ['調べた', 'しらべた'],
+            ['追いかけ', 'おいかけ'], ['追いかける', 'おいかける'], ['追いかけた', 'おいかけた'],
+            ['逃げ', 'にげ'], ['逃げる', 'にげる'], ['逃げた', 'にげた'], ['逃げて', 'にげて'],
+            ['隠れ', 'かくれ'], ['隠れる', 'かくれる'], ['隠れた', 'かくれた'], ['隠れて', 'かくれて'],
+            ['眠り', 'ねむり'], ['眠る', 'ねむる'], ['眠った', 'ねむった'], ['眠って', 'ねむって'],
+            ['起き', 'おき'], ['起きる', 'おきる'], ['起きた', 'おきた'], ['起きて', 'おきて'],
+            ['座り', 'すわり'], ['座る', 'すわる'], ['座った', 'すわった'], ['座って', 'すわって'],
+            ['飲み', 'のみ'], ['飲む', 'のむ'], ['飲んだ', 'のんだ'], ['飲んで', 'のんで'],
+            ['持ち', 'もち'], ['持つ', 'もつ'], ['持った', 'もった'], ['持って', 'もって'],
+            ['待ち', 'まち'], ['待つ', 'まつ'], ['待った', 'まった'], ['待って', 'まって'],
+            ['乗り', 'のり'], ['乗る', 'のる'], ['乗った', 'のった'], ['乗って', 'のって'],
+            ['開き', 'ひらき'], ['開く', 'ひらく'], ['開いた', 'ひらいた'], ['開けて', 'あけて'],
+            ['開け', 'あけ'], ['閉め', 'しめ'], ['閉める', 'しめる'], ['閉めた', 'しめた'],
+            ['押す', 'おす'], ['押した', 'おした'], ['押して', 'おして'],
+            ['抜く', 'ぬく'], ['抜いた', 'ぬいた'], ['抜いて', 'ぬいて'],
+            ['拾う', 'ひろう'], ['拾った', 'ひろった'], ['拾って', 'ひろって'],
+            ['触る', 'さわる'], ['触った', 'さわった'], ['触って', 'さわって'],
+            ['抱く', 'だく'], ['抱いた', 'だいた'], ['抱いて', 'だいて'],
+            ['揺れる', 'ゆれる'], ['揺れた', 'ゆれた'], ['揺れて', 'ゆれて'],
+            ['咲く', 'さく'], ['咲いた', 'さいた'], ['咲いて', 'さいて'],
+            ['降る', 'ふる'], ['降った', 'ふった'], ['降って', 'ふって'],
+            ['吹く', 'ふく'], ['吹いた', 'ふいた'], ['吹いて', 'ふいて'],
+            ['消える', 'きえる'], ['消えた', 'きえた'], ['消えて', 'きえて'],
+            ['現れる', 'あらわれる'], ['現れた', 'あらわれた'],
+            ['転ぶ', 'ころぶ'], ['転んだ', 'ころんだ'], ['転んで', 'ころんで'],
+            ['滑る', 'すべる'], ['滑った', 'すべった'], ['滑って', 'すべって'],
+            ['跳ぶ', 'とぶ'], ['跳んだ', 'とんだ'], ['跳ねた', 'はねた'],
+            ['動く', 'うごく'], ['動いた', 'うごいた'], ['動いて', 'うごいて'],
+            ['働く', 'はたらく'], ['働いた', 'はたらいた'],
+            ['送る', 'おくる'], ['送った', 'おくった'], ['送って', 'おくって'],
+            ['贈る', 'おくる'], ['贈った', 'おくった'],
+            ['貰う', 'もらう'], ['貰った', 'もらった'], ['貰って', 'もらって'],
+            ['あげる', 'あげる'], ['呉れる', 'くれる'],
+            ['出来る', 'できる'], ['出来た', 'できた'], ['出来て', 'できて'],
+            ['分かる', 'わかる'], ['分かった', 'わかった'], ['分かり', 'わかり'],
+            ['困る', 'こまる'], ['困った', 'こまった'], ['困って', 'こまって'],
+            ['迷う', 'まよう'], ['迷った', 'まよった'], ['迷って', 'まよって'],
+            ['頑張る', 'がんばる'], ['頑張った', 'がんばった'], ['頑張って', 'がんばって'],
+            ['謝る', 'あやまる'], ['謝った', 'あやまった'],
+            ['許す', 'ゆるす'], ['許した', 'ゆるした'],
+            ['信じる', 'しんじる'], ['信じた', 'しんじた'],
+            ['祈る', 'いのる'], ['祈った', 'いのった'],
+            ['願う', 'ねがう'], ['願った', 'ねがった'],
+            ['夢', 'ゆめ'], ['虹', 'にじ'], ['島', 'しま'], ['橋', 'はし'], ['坂', 'さか'],
+            ['庭', 'にわ'], ['窓', 'まど'], ['扉', 'とびら'], ['屋根', 'やね'], ['壁', 'かべ'],
+            ['箱', 'はこ'], ['袋', 'ふくろ'], ['鍵', 'かぎ'], ['鏡', 'かがみ'], ['時計', 'とけい'],
+            ['傘', 'かさ'], ['靴', 'くつ'], ['帽子', 'ぼうし'], ['服', 'ふく'], ['羽', 'はね'],
+            ['翼', 'つばさ'], ['尻尾', 'しっぽ'], ['鼻', 'はな'], ['歯', 'は'], ['指', 'ゆび'],
+            ['背中', 'せなか'], ['お腹', 'おなか'], ['涙', 'なみだ'], ['汗', 'あせ'],
+            ['恐竜', 'きょうりゅう'], ['怪獣', 'かいじゅう'], ['妖精', 'ようせい'], ['魔女', 'まじょ'],
+            ['王子', 'おうじ'], ['お姫様', 'おひめさま'], ['王様', 'おうさま'], ['神様', 'かみさま'],
+            ['猫', 'ねこ'], ['熊', 'くま'], ['兎', 'うさぎ'], ['栗鼠', 'りす'], ['狐', 'きつね'],
+            ['狸', 'たぬき'], ['狼', 'おおかみ'], ['象', 'ぞう'], ['猿', 'さる'], ['蛙', 'かえる'],
+            ['亀', 'かめ'], ['蝶', 'ちょう'], ['蟻', 'あり'], ['蜂', 'はち'], ['鯨', 'くじら'],
+            ['苺', 'いちご'], ['林檎', 'りんご'], ['蜜柑', 'みかん'], ['葡萄', 'ぶどう'],
+            ['桜', 'さくら'], ['葉っぱ', 'はっぱ'], ['葉', 'は'], ['枝', 'えだ'], ['種', 'たね'],
+            ['実', 'み'], ['根', 'ね'], ['氷', 'こおり'], ['雷', 'かみなり'], ['嵐', 'あらし'],
+            ['霧', 'きり'], ['影', 'かげ'], ['炎', 'ほのお'], ['煙', 'けむり'], ['泡', 'あわ'],
+            ['波', 'なみ'], ['砂', 'すな'], ['泥', 'どろ'], ['岩', 'いわ'], ['崖', 'がけ'],
+            ['洞窟', 'どうくつ'], ['城', 'しろ'], ['村', 'むら'], ['駅', 'えき'], ['船', 'ふね'],
+            ['飛行機', 'ひこうき'], ['自転車', 'じてんしゃ'], ['手紙', 'てがみ'], ['絵本', 'えほん'],
+            ['お菓子', 'おかし'], ['お弁当', 'おべんとう'], ['ご飯', 'ごはん'], ['料理', 'りょうり']
+        ].sort((a, b) => b[0].length - a[0].length);
+
+        // ひらがな → 小学1・2年生漢字への安全な変換（文脈境界チェック付きで「うしろ→牛ろ」等を完全防止）
+        // 1) 熟語・固定表現（安全に置換できるもの）
+        const HIRA_TO_G12_FIXED = [
+            ['あるひ', 'ある日'], ['いつのまにか', 'いつのまにか'],
+            ['おおきな', '大きな'], ['おおきい', '大きい'], ['おおきく', '大きく'],
+            ['ちいさな', '小さな'], ['ちいさい', '小さい'], ['ちいさく', '小さく'],
+            ['あたらしい', '新しい'], ['あたらしく', '新しく'],
+            ['たのしい', '楽しい'], ['たのしく', '楽しく'],
+            ['あかるい', '明るい'], ['あかるく', '明るく'],
+            ['ひろい', '広い'], ['ひろく', '広く'],
+            ['たかい', '高い'], ['ながい', '長い'], ['みじかい', '短い'],
+            ['つよい', '強い'], ['よわい', '弱い'], ['はやい', '早い'],
+            ['しろい', '白い'], ['くろい', '黒い'], ['あかい', '赤い'], ['あおい', '青い'],
+            ['きいろい', '黄色い'], ['きいろ', '黄色'],
+            ['ともだち', '友だち'], ['おかあさん', 'お母さん'], ['おとうさん', 'お父さん'],
+            ['おとこのこ', '男の子'], ['おんなのこ', '女の子'], ['こども', '子ども'],
+            ['せんせい', '先生'], ['がっこう', '学校'], ['きょうしつ', '教室'],
+            ['てんき', '天気'], ['げんき', '元気'], ['まいにち', '毎日'],
+            ['こんや', '今夜'], ['あさひ', '朝日'], ['ゆうひ', '夕日'], ['ゆうがた', '夕方'],
+            ['はるかぜ', '春風'], ['なつやすみ', '夏休み'], ['ふゆやすみ', '冬休み'],
+            ['たいせつ', '大せつ'], ['だいすき', '大すき'], ['たべもの', '食べもの'],
+            ['みつけました', '見つけました'], ['みつけた', '見つけた'], ['みつけて', '見つけて'],
+            ['みえました', '見えました'], ['みえた', '見えた'], ['みえて', '見えて'],
+            ['いいました', '言いました'], ['いった', '言った'], ['いって', '言って'],
+            ['おもいました', '思いました'], ['おもった', '思った'], ['おもって', '思って'],
+            ['たべました', '食べました'], ['たべた', '食べた'], ['たべて', '食べて'],
+            ['あるきました', '歩きました'], ['あるいた', '歩いた'], ['あるいて', '歩いて'],
+            ['はしりました', '走りました'], ['はしった', '走った'], ['はしって', '走って'],
+            ['ききました', '聞きました'], ['きいた', '聞いた'], ['きいて', '聞いて'],
+            ['かきました', '書きました'], ['かいた', '書いた'], ['かいて', '書いて'],
+            ['よみました', '読みました'], ['よんだ', '読んだ'], ['よんで', '読んで'],
+            ['はいりました', '入りました'], ['はいった', '入った'], ['はいって', '入って'],
+            ['でました', '出ました'], ['でかけた', '出かけた'], ['でかけて', '出かけて'],
+            ['かえりました', '帰りました'], ['かえった', '帰った'], ['かえって', '帰って'],
+            ['きました', '来ました'], ['いきました', '行きました'], ['みました', '見ました'],
+            ['つくりました', '作りました'], ['つくった', '作った'], ['つくって', '作って'],
+            ['あいました', '会いました'], ['あった', 'あった'], // 「あった(存在)」との誤変換防止のため維持
+            ['なきました', '鳴きました'], ['ひかりました', '光りました']
+        ].sort((a, b) => b[0].length - a[0].length);
+
+        // 2) 独立した名詞のみ変換するリスト（前がひらがなでない ＆ 後ろが助詞・句読点・空白・文末のときだけ変換）
+        // これにより「うしろ」が「牛ろ」、「かわいい」が「川いい」、「はなし」が「花し」になる誤変換を完全に防ぐ！
+        const HIRA_TO_G12_NOUNS = [
+            ['もり', '森'], ['はやし', '林'], ['やま', '山'], ['かわ', '川'], ['うみ', '海'],
+            ['そら', '空'], ['くも', '雲'], ['あめ', '雨'], ['ゆき', '雪'], ['かぜ', '風'],
+            ['ほし', '星'], ['つき', '月'], ['いけ', '池'], ['たに', '谷'], ['はら', '原'],
+            ['はな', '花'], ['くさ', '草'], ['いし', '石'], ['みず', '水'], ['つち', '土'],
+            ['いぬ', '犬'], ['とり', '鳥'], ['さかな', '魚'], ['むし', '虫'], ['うま', '馬'], ['うし', '牛'],
+            ['うさぎ', 'うさぎ'], // 兎は未習なのでそのまま
+            ['あさ', '朝'], ['ひる', '昼'], ['よる', '夜'], ['はる', '春'], ['なつ', '夏'], ['あき', '秋'], ['ふゆ', '冬'],
+            ['いえ', '家'], ['まち', '町'], ['みち', '道'], ['かど', '角'], ['まど', 'まど'],
+            ['こえ', '声'], ['おと', '音'], ['うた', '歌'], ['ほん', '本'], ['かみ', '紙'], ['いろ', '色'],
+            ['ひかり', '光'], ['こころ', '心'], ['からだ', '体'], ['あたま', '頭'], ['かお', '顔'],
+            ['みみ', '耳'], ['くち', '口'], ['あし', '足'], ['て', '手'], ['め', '目'],
+            ['ひと', '人'], ['おや', '親'], ['ちち', '父'], ['はは', '母'], ['あに', '兄'], ['あね', '姉'], ['おとうと', '弟'], ['いもうと', '妹'],
+            ['なか', '中'], ['うえ', '上'], ['した', '下'], ['まえ', '前'], ['そと', '外'], ['みぎ', '右'], ['ひだり', '左'],
+            ['きた', '北'], ['みなみ', '南'], ['ひがし', '東'], ['にし', '西'],
+            ['くるま', '車'], ['でんしゃ', '電車'], ['きしゃ', '汽車']
+        ].sort((a, b) => b[0].length - a[0].length);
+
+        function enforceGrade12Kanji(text) {
+            if (!text) return '';
+            let result = text;
+
+            // ステップ1: 3年生以上の漢字・熟語を自然なひらがな（または1・2年漢字まじり）に変換
+            for (const [src, dst] of ABOVE_GRADE2_DICT) {
+                if (result.includes(src)) {
+                    result = result.split(src).join(dst);
+                }
+            }
+
+            // ステップ2: 安全な固定熟語・形容詞・動詞を1・2年漢字へ
+            for (const [src, dst] of HIRA_TO_G12_FIXED) {
+                if (src === dst) continue;
+                // 「あった」などの誤変換を避けつつ、直前がひらがなでない場合（単語頭）を優先
+                const regex = new RegExp(`(^|[^ぁ-ん])${src}`, 'g');
+                result = result.replace(regex, `$1${dst}`);
+            }
+
+            // ステップ3: 独立名詞のみ文脈チェック付きで変換（後ろが助詞・句読点・空白・閉じかっこ・文末）
+            const trailingParticles = '(?=(?:が|を|に|の|は|と|も|で|へ|から|まで|より|、|。|！|？|」|』|\\s|$))';
+            for (const [src, dst] of HIRA_TO_G12_NOUNS) {
+                if (src === dst) continue;
+                // 1文字の名詞（「て」「め」）は特に誤変換しやすいため、直前が漢字・空白・句読点・文頭のときだけ変換
+                if (src.length === 1) {
+                    const r1 = new RegExp(`(^|[\\s、。「『])${src}${trailingParticles}`, 'g');
+                    result = result.replace(r1, `$1${dst}`);
+                } else {
+                    const r2 = new RegExp(`(^|[^ぁ-ん])${src}${trailingParticles}`, 'g');
+                    result = result.replace(r2, `$1${dst}`);
+                }
+            }
+
+            return result;
+        }
+
+        function applyGrade12KanjiToScene(sceneNum) {
+            const el = document.getElementById(`scene${sceneNum}Input`);
+            if (!el || !el.value.trim()) {
+                showMessage(`ばめん${sceneNum}に ぶんしょうを かいてから おしてね！`, 'error');
+                return;
+            }
+            el.value = enforceGrade12Kanji(el.value);
+            showMessage(`🉐 ばめん${sceneNum}を １・２ねんせいの かん字に そろえたよ！`, 'success');
+        }
+
+        function applyGrade12KanjiToAll() {
+            const ids = ['titleInput', 'authorInput', 'scene1Input', 'scene2Input', 'scene3Input'];
+            let changed = false;
+            ids.forEach(id => {
+                const el = document.getElementById(id);
+                if (el && el.value.trim()) {
+                    el.value = enforceGrade12Kanji(el.value);
+                    changed = true;
+                }
+            });
+            if (!changed) {
+                showMessage('ぶんしょうを かいてから おしてね！', 'error');
+                return;
+            }
+            showMessage('🉐 ぜんぶの ばめんを １・２ねんせいの かん字に そろえたよ！', 'success');
+        }
+
+        // ==================== 「、」「。」とセリフ「 」の自動挿入（漢字変換は行わない） ====================
+        function autoInsertPunctuationAndQuotes(text) {
+            if (!text) return '';
+            let t = text.trim();
+            // 全角・半角の連続スペースを整理
+            t = t.replace(/[　 ]+/g, ' ');
+            // すでに付いている「、」「。」の重複を整理
+            t = t.replace(/、+/g, '、').replace(/。+/g, '。');
+
+            // 接続詞・時の表現の直後に「、」を入れる（すでについていない場合）
+            const starters = [
+                'ある日', 'あるひ', 'むかしむかし', 'すると', 'そして', 'それから',
+                'しかし', 'けれど', 'けれども', 'でも', 'ところが', 'さいごに',
+                'ついに', 'やがて', 'しばらくすると', 'そのとき', 'つぎの日', 'つぎのひ', 'こうして'
+            ];
+            for (const w of starters) {
+                const re = new RegExp(`(${w})(?![、。！？「」])`, 'g');
+                t = t.replace(re, '$1、');
+            }
+
+            // 「〜と言いました」「〜と思いました」などの直前のセリフ部分を「 」でくくる（まだ「」がない場合）
+            const quoteVerbs = '(?:と\\s*(?:いいました|言いました|いって|言って|さけびました|さけんで|おもいました|思いました|こたえました|ききました|聞きました|つぶやきました))';
+            const quoteRegex = new RegExp(`(^|[。！？\\n])\\s*([^「」『』。！？\\n]{2,45}?)(${quoteVerbs})`, 'g');
+            t = t.replace(quoteRegex, (match, prefix, speech, tail) => {
+                const cleanSpeech = speech.trim().replace(/[、。]$/, '');
+                if (!cleanSpeech) return match;
+                // 主語だけの誤爆を避ける（「うさぎは〜」などが先頭にある場合は「は、」以降をセリフに）
+                const subjectMatch = cleanSpeech.match(/^(.{1,12}?[はがも]、?)(.+)$/);
+                if (subjectMatch && subjectMatch[2].length >= 2) {
+                    return `${prefix}${subjectMatch[1]}「${subjectMatch[2].trim()}。」${tail}`;
+                }
+                return `${prefix}「${cleanSpeech}。」${tail}`;
+            });
+
+            // 丁寧な文末表現のあとに「。」を入れる（後ろに文字が続く場合）
+            t = t.replace(/(ました|でした|います|あります|なりました|きました|いきました|みました|たべました|食べました|言いました|思いました)(?![。！？、」』\s]*$)(?![。！？、」』])/g, '$1。');
+
+            // 改行やスペースの区切りで文末っぽければ「。」に
+            t = t.replace(/([ましたでした])\s+/g, '$1。');
+
+            // 最後に句点・感嘆符・閉じかっこがなければ「。」をつける
+            if (!/[。！？」』]$/.test(t)) {
+                t += '。';
+            }
+
+            // かぎかっこの直前の不要な読点・空白を整理
+            t = t.replace(/「\s+/g, '「').replace(/\s+」/g, '」');
+            t = t.replace(/。。+/g, '。').replace(/、、+/g, '、');
+            return t;
+        }
+
+        function applyAutoPunctuationToScene(sceneNum) {
+            const el = document.getElementById(`scene${sceneNum}Input`);
+            if (!el || !el.value.trim()) {
+                showMessage(`ばめん${sceneNum}に ぶんしょうを かいてから おしてね！`, 'error');
+                return;
+            }
+            el.value = autoInsertPunctuationAndQuotes(el.value);
+            showMessage(`✏️ ばめん${sceneNum}に「、」「。」と「 」を いれたよ！`, 'success');
+        }
+
+        function applyAutoPunctuationToAll() {
+            let changed = false;
+            ['scene1Input', 'scene2Input', 'scene3Input'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el && el.value.trim()) {
+                    el.value = autoInsertPunctuationAndQuotes(el.value);
+                    changed = true;
+                }
+            });
+            if (!changed) {
+                showMessage('ぶんしょうを かいてから おしてね！', 'error');
+                return;
+            }
+            showMessage('✏️ ぜんぶの ばめんに「、」「。」と「 」を じどうで いれたよ！', 'success');
+        }
+
+        // ==================== 音声入力（Web Speech API） ====================
+        let activeRecognition = null;
+        let activeVoiceBtnId = null;
+
+        function startVoiceDictation(targetInputId, btnId) {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SpeechRecognition) {
+                showMessage('この ブラウザは こえの にゅうりょくに たいおう していません。Chromeで ひらいてね！', 'error');
+                return;
+            }
+
+            // すでに起動中なら停止
+            if (activeRecognition) {
+                const sameBtn = (activeVoiceBtnId === btnId);
+                try { activeRecognition.stop(); } catch (e) {}
+                resetVoiceBtnUI(activeVoiceBtnId);
+                activeRecognition = null;
+                activeVoiceBtnId = null;
+                if (sameBtn) return;
+            }
+
+            const targetEl = document.getElementById(targetInputId);
+            const btnEl = document.getElementById(btnId);
+            if (!targetEl || !btnEl) return;
+
+            try {
+                const recognition = new SpeechRecognition();
+                recognition.lang = 'ja-JP';
+                recognition.interimResults = false;
+                recognition.continuous = false;
+
+                activeRecognition = recognition;
+                activeVoiceBtnId = btnId;
+
+                if (!btnEl.dataset.defaultHtml) {
+                    btnEl.dataset.defaultHtml = btnEl.innerHTML;
+                }
+                btnEl.classList.add('recording-pulse', 'bg-rose-700');
+                btnEl.innerHTML = '<span>🎙️</span><span>きいています…（とめる）</span>';
+                showMessage('🎤 マイクに むかって おはなししてね！', 'info');
+
+                recognition.onresult = (event) => {
+                    let transcript = '';
+                    for (let i = event.resultIndex; i < event.results.length; i++) {
+                        if (event.results[i].isFinal) {
+                            transcript += event.results[i][0].transcript;
+                        }
+                    }
+                    if (transcript.trim()) {
+                        const current = targetEl.value.trim();
+                        const sep = current && !/[。、！？\s]$/.test(current) ? '、' : '';
+                        targetEl.value = current + sep + transcript.trim();
+                        showMessage('✨ こえを もじに したよ！', 'success');
+                    }
+                };
+
+                recognition.onerror = (event) => {
+                    if (event.error === 'not-allowed') {
+                        showMessage('マイクの きょかが ブロックされています。アドレスバーの マイクマークから きょか してね！', 'error');
+                    } else if (event.error !== 'no-speech' && event.error !== 'aborted') {
+                        showMessage(`こえの にゅうりょくで エラーが おきました（${event.error}）`, 'error');
+                    }
+                };
+
+                recognition.onend = () => {
+                    resetVoiceBtnUI(btnId);
+                    if (activeRecognition === recognition) {
+                        activeRecognition = null;
+                        activeVoiceBtnId = null;
+                    }
+                };
+
+                recognition.start();
+            } catch (err) {
+                resetVoiceBtnUI(btnId);
+                showMessage('こえの にゅうりょくを はじめられませんでした。', 'error');
+            }
+        }
+
+        function resetVoiceBtnUI(btnId) {
+            if (!btnId) return;
+            const btn = document.getElementById(btnId);
+            if (!btn) return;
+            btn.classList.remove('recording-pulse', 'bg-rose-700');
+            btn.innerHTML = btn.dataset.defaultHtml || '<span>🎤</span><span>こえで ぶんを いれる</span>';
+        }
+
+        function getRecordingLabel(sceneNum) {
+            return sceneNum === 0 ? 'ひょうし（だいめい・なまえ）' : `ばめん${sceneNum}`;
+        }
+
+        // ==================== 自分の声の録音（MediaRecorder API） ====================
+        async function toggleRecording(sceneNum) {
+            // いま録音中のボタンをもう一度押したら停止
+            if (appState.activeRecorder && appState.activeRecScene === sceneNum) {
+                stopCurrentRecording();
+                return;
+            }
+            // 他の場面で録音中なら止める
+            if (appState.activeRecorder) {
+                stopCurrentRecording();
+            }
+
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                showMessage('この ブラウザでは ろくおん できません。HTTPSの Chromeで ひらいてね！', 'error');
+                return;
+            }
+
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                const chunks = [];
+                const recorder = new MediaRecorder(stream);
+
+                recorder.ondataavailable = (e) => {
+                    if (e.data && e.data.size > 0) chunks.push(e.data);
+                };
+
+                recorder.onstop = () => {
+                    stream.getTracks().forEach(track => track.stop());
+                    const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+                    if (appState.recordings[sceneNum].blobUrl) {
+                        URL.revokeObjectURL(appState.recordings[sceneNum].blobUrl);
+                    }
+                    const url = URL.createObjectURL(blob);
+                    appState.recordings[sceneNum] = { blobUrl: url, audio: new Audio(url) };
+                    updateRecordingUI(sceneNum, 'saved');
+                    showMessage(`🎉 ${getRecordingLabel(sceneNum)}の こえを ろくおん したよ！`, 'success');
+                };
+
+                appState.activeRecorder = recorder;
+                appState.activeRecScene = sceneNum;
+                recorder.start();
+                updateRecordingUI(sceneNum, 'recording');
+                showMessage(`🔴 ${getRecordingLabel(sceneNum)}を ろくおんちゅう！よみおわったら もういちど おしてね`, 'info');
+            } catch (err) {
+                showMessage('マイクが つかえません。ブラウザの マイクきょかを かくにん してね！', 'error');
+            }
+        }
+
+        function stopCurrentRecording() {
+            if (!appState.activeRecorder) return;
+            const rec = appState.activeRecorder;
+            const sc = appState.activeRecScene;
+            appState.activeRecorder = null;
+            appState.activeRecScene = null;
+            try {
+                if (rec.state !== 'inactive') rec.stop();
+            } catch (e) {}
+            updateRecordingUI(sc, appState.recordings[sc]?.blobUrl ? 'saved' : 'idle');
+        }
+
+        function updateRecordingUI(sceneNum, state) {
+            const btn = document.getElementById(`recBtn${sceneNum}`);
+            const status = document.getElementById(`recStatus${sceneNum}`);
+            const playBtn = document.getElementById(`playRecBtn${sceneNum}`);
+            const delBtn = document.getElementById(`delRecBtn${sceneNum}`);
+            if (!btn || !status) return;
+
+            if (state === 'recording') {
+                btn.classList.add('recording-pulse', 'bg-rose-700');
+                btn.textContent = '⏹️ ろくおんを とめる';
+                status.textContent = 'ろくおんちゅう…';
+                status.className = 'text-xs font-black text-rose-600';
+                playBtn.classList.add('hidden');
+                delBtn.classList.add('hidden');
+            } else if (state === 'saved') {
+                btn.classList.remove('recording-pulse', 'bg-rose-700');
+                btn.textContent = '🔴 とりなおす';
+                status.textContent = '✅ ろくおん できているよ！';
+                status.className = 'text-xs font-black text-emerald-600';
+                playBtn.classList.remove('hidden');
+                delBtn.classList.remove('hidden');
+            } else {
+                btn.classList.remove('recording-pulse', 'bg-rose-700');
+                btn.textContent = '🔴 じぶんのこえを ろくおん';
+                status.textContent = 'まだ ろくおん していません';
+                status.className = 'text-xs font-bold text-slate-500';
+                playBtn.classList.add('hidden');
+                delBtn.classList.add('hidden');
+            }
+        }
+
+        function stopAnyActiveAudio() {
+            if (appState.activeAudioEl) {
+                try {
+                    appState.activeAudioEl.pause();
+                    appState.activeAudioEl.currentTime = 0;
+                } catch (e) {}
+                appState.activeAudioEl = null;
+            }
+            const badge = document.getElementById('audioPlayingBadge');
+            if (badge) badge.classList.add('hidden');
+        }
+
+        function playRecordedAudio(sceneNum, onEndedCallback = null) {
+            stopAnyActiveAudio();
+            const rec = appState.recordings[sceneNum];
+            if (!rec || !rec.blobUrl) {
+                if (onEndedCallback) onEndedCallback(false);
+                return false;
+            }
+            const audio = new Audio(rec.blobUrl);
+            appState.activeAudioEl = audio;
+            const badge = document.getElementById('audioPlayingBadge');
+            if (badge) badge.classList.remove('hidden');
+
+            audio.onended = () => {
+                if (badge) badge.classList.add('hidden');
+                if (appState.activeAudioEl === audio) appState.activeAudioEl = null;
+                if (onEndedCallback) onEndedCallback(true);
+            };
+            audio.onerror = () => {
+                if (badge) badge.classList.add('hidden');
+                if (onEndedCallback) onEndedCallback(false);
+            };
+            audio.play().catch(() => {
+                if (badge) badge.classList.add('hidden');
+                if (onEndedCallback) onEndedCallback(false);
+            });
+            return true;
+        }
+
+        function deleteRecordedAudio(sceneNum) {
+            stopAnyActiveAudio();
+            if (appState.recordings[sceneNum].blobUrl) {
+                URL.revokeObjectURL(appState.recordings[sceneNum].blobUrl);
+            }
+            appState.recordings[sceneNum] = { blobUrl: null, audio: null };
+            updateRecordingUI(sceneNum, 'idle');
+            showMessage(`${getRecordingLabel(sceneNum)}の ろくおんを けしたよ。`, 'info');
+        }
+
+        // ==================== おてほん入力＆タッチ選択 ====================
+        function fillSampleStory() {
+            document.getElementById('titleInput').value = 'くもの 上の ケーキ';
+            document.getElementById('authorInput').value = '２ねん１くみ はなこ';
+            document.getElementById('scene1Input').value = 'ある日、広い 森の 中に、小さな うさぎが いました。';
+            document.getElementById('scene2Input').value = 'すると、空の くもの 上に おいしそうな ケーキが 見えました。「食べてみたいな。」と うさぎは 言いました。';
+            document.getElementById('scene3Input').value = 'さいごに、友だちの りすと いっしょに ケーキを 食べて、とても うれしくなりました。';
+            showMessage('💡 おてほんを いれたよ！じぶんの おはなしに かきかえても いいよ！', 'success');
+        }
+
+        function selectArtStyle(styleId) {
+            appState.artStyle = styleId;
+            // エディタ側のタッチカード強調
+            document.querySelectorAll('.style-card').forEach(card => {
+                const isSel = card.dataset.style === styleId;
+                if (isSel) {
+                    card.className = 'style-card p-3 rounded-2xl border-2 text-left transition-all active:scale-95 bg-pink-500 text-white border-pink-600 ring-2 ring-pink-300 ring-offset-1 shadow-md';
+                } else {
+                    card.className = 'style-card p-3 rounded-2xl border-2 text-left transition-all active:scale-95 bg-pink-50/50 text-slate-700 border-pink-200 hover:bg-pink-100/70';
+                }
+            });
+            // 修正パネル内のタッチボタンも同期
+            renderCustomizePanelUI();
+            if (appState.view === 'theater') drawCurrentSlide();
+        }
+
+        // ==================== S → AA → A おはなし評価添削 ====================
+        function evaluateStory() {
+            const title = document.getElementById('titleInput').value.trim();
+            const s1 = document.getElementById('scene1Input').value.trim();
+            const s2 = document.getElementById('scene2Input').value.trim();
+            const s3 = document.getElementById('scene3Input').value.trim();
+            const allText = s1 + s2 + s3;
+
+            if (!allText) {
+                showMessage('まずは おはなしを すこし かいてみてね！', 'error');
+                return;
+            }
+
+            const checks = [
+                {
+                    ok: Boolean(s1 && s2 && s3),
+                    label: 'はじめ・なか・おわりの ３つが そろっている',
+                    tip: 'ばめん１・２・３の ぜんぶに ぶんしょうを かこう！'
+                },
+                {
+                    ok: /[。]/.test(allText) && /[、]/.test(allText),
+                    label: '「、」や「。」が じょうずに つかえている',
+                    tip: '「✏️ 「、」「。」「 」を いれる」ボタンも つかってみよう！'
+                },
+                {
+                    ok: /「.+」/.test(allText),
+                    label: 'かいわぶん「 」が はいっている',
+                    tip: 'しゅじんこうの ことばを「 」で いれると もっと おもしろくなるよ！'
+                },
+                {
+                    ok: /(ある日|あるひ|すると|そして|それから|でも|しかし|さいごに|ついに|やがて)/.test(allText),
+                    label: 'つなぎことば（ある日・すると・さいごに 等）がある',
+                    tip: '「ある日」「すると」「さいごに」を つかうと わかりやすいよ！'
+                },
+                {
+                    ok: /(うれし|たのし|楽しい|かなし|びっくり|おどろ|わくわく|しあわせ|どきどき|こわ|ほっと|えがお|大すき)/.test(allText),
+                    label: 'きもちを あらわす ことばが はいっている',
+                    tip: '「うれしくなりました」「びっくりしました」など きもちを いれよう！'
+                },
+                {
+                    ok: Boolean(title) && allText.length >= 45,
+                    label: 'だいめいがあり、くわしく かけている',
+                    tip: 'だいめいを つけて、ようすを もうすこし くわしく かいてみよう！'
+                }
+            ];
+
+            const score = checks.filter(c => c.ok).length;
+            let rank = 'A';
+            let rankTitle = 'いい スタート！もうひとくふうで レベルアップ！';
+            let badgeClass = 'from-sky-400 to-blue-500';
+
+            if (score >= 5) {
+                rank = 'S';
+                rankTitle = 'さいこう！スーパー おはなしめいじん！';
+                badgeClass = 'from-amber-400 via-orange-500 to-rose-500';
+            } else if (score >= 3) {
+                rank = 'AA';
+                rankTitle = 'とても じょうず！あと すこしで Sランク！';
+                badgeClass = 'from-emerald-400 to-teal-500';
+            }
+
+            const panel = document.getElementById('evaluationResult');
+            const badge = document.getElementById('evalRankBadge');
+            const titleEl = document.getElementById('evalRankTitle');
+            const listEl = document.getElementById('evalChecklist');
+            const adviceEl = document.getElementById('evalAdviceBox');
+
+            badge.textContent = rank;
+            badge.className = `w-16 h-16 rounded-2xl flex items-center justify-center font-black text-3xl text-white shadow-md bg-gradient-to-br ${badgeClass}`;
+            titleEl.textContent = rankTitle;
+
+            listEl.innerHTML = checks.map(c => `
+                <div class="flex items-start gap-2 p-2.5 rounded-xl border ${c.ok ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-amber-50 border-amber-200 text-amber-900'} text-xs sm:text-sm font-bold">
+                    <span class="text-base leading-none mt-0.5">${c.ok ? '⭕' : '💡'}</span>
+                    <span>${c.label}</span>
+                </div>
+            `).join('');
+
+            const missing = checks.filter(c => !c.ok);
+            if (missing.length === 0) {
+                adviceEl.innerHTML = '🌟 パーフェクト！はじめ・なか・おわり、かいわぶん、きもちまで バッチリ かけているよ！ぜひ じぶんの こえを ろくおんして シアターで みよう！';
+            } else {
+                adviceEl.innerHTML = '💡 <strong>つぎの アドバイス：</strong><br>' + missing.slice(0, 2).map(m => '・' + m.tip).join('<br>');
+            }
+
+            panel.classList.remove('hidden');
+            panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+
+        // ==================== 画面切り替え＆シアター生成 ====================
+        function switchView(viewName) {
+            appState.view = viewName;
+            stopPlayTheater();
+            stopAnyActiveAudio();
+
+            const editorView = document.getElementById('editorView');
+            const theaterView = document.getElementById('theaterView');
+            const navEdit = document.getElementById('navEditBtn');
+            const navTheater = document.getElementById('navTheaterBtn');
+            const mainContainer = document.getElementById('mainContainer');
+
+            if (viewName === 'editor') {
+                editorView.classList.remove('hidden');
+                theaterView.classList.add('hidden');
+                navEdit.className = 'px-3.5 py-2 rounded-xl font-black text-xs sm:text-sm bg-amber-500 text-white shadow-sm transition-all';
+                navTheater.className = 'px-3.5 py-2 rounded-xl font-black text-xs sm:text-sm bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all';
+                mainContainer.className = 'max-w-5xl mx-auto px-3 sm:px-6 pt-5 transition-all duration-300';
+            } else {
+                editorView.classList.add('hidden');
+                theaterView.classList.remove('hidden');
+                navEdit.className = 'px-3.5 py-2 rounded-xl font-black text-xs sm:text-sm bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all';
+                navTheater.className = 'px-3.5 py-2 rounded-xl font-black text-xs sm:text-sm bg-amber-500 text-white shadow-sm transition-all';
+                applyTheaterLayoutMode();
+                resizeCanvas();
+                updateSlideUI();
+            }
+        }
+
+        function openTheaterFromNav() {
+            if (!appState.scenes[1].text && !document.getElementById('scene1Input').value.trim()) {
+                showMessage('まずは おはなしを かくか、「💡 おてほんを いれてみる」を おしてね！', 'info');
+                return;
+            }
+            generateTheater();
+        }
+
+        // 文章からキャラ・表情・場所・もちものを自動推定
+        function detectFromText(text, options, fallbackId) {
+            if (!text) return fallbackId;
+            for (const opt of options) {
+                if (opt.keywords && opt.keywords.some(kw => text.includes(kw))) {
+                    return opt.id;
+                }
+            }
+            return fallbackId;
+        }
+
+        function generateTheater() {
+            const title = document.getElementById('titleInput').value.trim() || 'わたしの おはなし';
+            const author = document.getElementById('authorInput').value.trim() || '２ねんせい さくしゃ';
+            const s1 = document.getElementById('scene1Input').value.trim();
+            const s2 = document.getElementById('scene2Input').value.trim();
+            const s3 = document.getElementById('scene3Input').value.trim();
+
+            if (!s1 && !s2 && !s3) {
+                showMessage('ばめん１〜３に おはなしを いれてから つくってね！', 'error');
+                return;
+            }
+
+            appState.title = title;
+            appState.author = author;
+
+            const allText = `${title} ${s1} ${s2} ${s3}`;
+            const mainChar = detectFromText(allText, CHAR_OPTIONS, 'rabbit');
+            const defaultBgs = { 1: 'forest', 2: 'sky', 3: 'forest' };
+            const defaultMoods = { 1: 'happy', 2: 'surprised', 3: 'excited' };
+
+            [1, 2, 3].forEach(num => {
+                const txt = num === 1 ? s1 : (num === 2 ? s2 : s3);
+                appState.scenes[num].text = txt || `（ばめん${num}の ぶんしょう）`;
+                appState.scenes[num].char = detectFromText(txt, CHAR_OPTIONS, mainChar);
+                appState.scenes[num].mood = detectFromText(txt, MOOD_OPTIONS, defaultMoods[num]);
+                appState.scenes[num].bg = detectFromText(txt, BG_OPTIONS, defaultBgs[num]);
+                appState.scenes[num].prop = detectFromText(txt, PROP_OPTIONS, 'none');
+            });
+
+            appState.currentSlide = 0;
+            appState.customizeOpen = false;
+            document.getElementById('theaterTitleDisplay').textContent = appState.title;
+
+            switchView('theater');
+            renderCustomizePanelUI();
+            showMessage('🎬 おはなしシアターが できたよ！「▶️ さいせい」を おしてみよう！', 'success');
+        }
+
+        // ==================== 修正パネルの横並び2画面制御＆ハイライトUI ====================
+        function toggleCustomizePanel(forceState = null) {
+            appState.customizeOpen = (forceState !== null) ? forceState : !appState.customizeOpen;
+            if (appState.customizeOpen) {
+                stopPlayTheater();
+                // 修正パネルを開いたら現在の場面（表紙・終わりなら1）に合わせる
+                const targetScene = (appState.currentSlide >= 1 && appState.currentSlide <= 3) ? appState.currentSlide : 1;
+                appState.editSceneNum = targetScene;
+                appState.currentSlide = targetScene;
+            }
+            applyTheaterLayoutMode();
+            renderCustomizePanelUI();
+            resizeCanvas();
+            updateSlideUI();
+        }
+
+        function applyTheaterLayoutMode() {
+            const mainContainer = document.getElementById('mainContainer');
+            const grid = document.getElementById('theaterLayoutGrid');
+            const stageCol = document.getElementById('theaterStageColumn');
+            const panel = document.getElementById('customizePanel');
+            const btn = document.getElementById('toggleCustomizeBtn');
+
+            if (appState.customizeOpen) {
+                // PC・タブレットでは左に動画（固定追従）・右に修正パネルを横並び
+                mainContainer.className = 'max-w-7xl mx-auto px-3 sm:px-5 pt-5 transition-all duration-300';
+                grid.className = 'grid grid-cols-1 lg:grid-cols-12 gap-5 items-start';
+                stageCol.className = 'lg:col-span-7 lg:sticky lg:top-20 space-y-4';
+                panel.classList.remove('hidden');
+                panel.classList.add('lg:col-span-5');
+                btn.className = 'bg-slate-700 hover:bg-slate-800 text-white font-black text-xs sm:text-sm py-2 px-3.5 rounded-xl shadow-sm transition-all active:scale-95 flex items-center gap-1.5';
+                btn.innerHTML = '<span>✖️</span><span>なおすを とじる</span>';
+            } else {
+                mainContainer.className = 'max-w-5xl mx-auto px-3 sm:px-6 pt-5 transition-all duration-300';
+                grid.className = 'grid grid-cols-1 gap-5 items-start';
+                stageCol.className = 'space-y-4';
+                panel.classList.add('hidden');
+                panel.classList.remove('lg:col-span-5');
+                btn.className = 'bg-pink-500 hover:bg-pink-600 text-white font-black text-xs sm:text-sm py-2 px-3.5 rounded-xl shadow-sm transition-all active:scale-95 flex items-center gap-1.5';
+                btn.innerHTML = '<span>🎨</span><span>えを こまかく なおす</span>';
+            }
+        }
+
+        function selectEditScene(num) {
+            appState.editSceneNum = num;
+            appState.currentSlide = num;
+            stopPlayTheater();
+            renderCustomizePanelUI();
+            updateSlideUI();
+        }
+
+        function updateSceneProp(key, value) {
+            appState.scenes[appState.editSceneNum][key] = value;
+            renderCustomizePanelUI();
+            drawCurrentSlide();
+        }
+
+        function updateSceneSlider(key, val) {
+            const numVal = Number(val);
+            appState.scenes[appState.editSceneNum][key] = numVal;
+            document.getElementById('scaleValLabel').textContent = `${appState.scenes[appState.editSceneNum].scale}%`;
+            document.getElementById('posXValLabel').textContent = `${appState.scenes[appState.editSceneNum].x}%`;
+            document.getElementById('posYValLabel').textContent = `${appState.scenes[appState.editSceneNum].y}%`;
+            drawCurrentSlide();
+        }
+
+        function renderCustomizePanelUI() {
+            const scNum = appState.editSceneNum;
+            const sc = appState.scenes[scNum];
+            if (!sc) return;
+
+            // タブのハイライト
+            [1, 2, 3].forEach(n => {
+                const tab = document.getElementById(`editTab${n}`);
+                if (!tab) return;
+                if (n === scNum) {
+                    tab.className = 'py-2 rounded-xl font-black text-xs sm:text-sm transition-all border-2 bg-pink-500 text-white border-pink-600 ring-2 ring-pink-300 ring-offset-1 shadow-sm';
+                } else {
+                    tab.className = 'py-2 rounded-xl font-black text-xs sm:text-sm transition-all border-2 bg-slate-50 text-slate-600 border-slate-200 hover:bg-pink-50';
+                }
+            });
+
+            // 上部サマリーバー更新
+            const findLabel = (arr, id) => (arr.find(o => o.id === id) || {}).label || '';
+            const summaryBar = document.getElementById('editSummaryBar');
+            if (summaryBar) {
+                summaryBar.innerHTML = `✨ いま しゅうせいちゅう：<strong>ばめん${scNum}</strong><br>${findLabel(CHAR_OPTIONS, sc.char)} ／ ${findLabel(MOOD_OPTIONS, sc.mood)} ／ ${findLabel(BG_OPTIONS, sc.bg)} ／ ${findLabel(PROP_OPTIONS, sc.prop)}`;
+            }
+
+            // タッチ選択ボタン
+            const panelStyleEl = document.getElementById('panelStyleButtons');
+            if (panelStyleEl) {
+                panelStyleEl.innerHTML = ART_STYLES.map(opt => {
+                    const active = appState.artStyle === opt.id;
+                    const cls = active
+                        ? 'bg-pink-600 text-white border-pink-700 ring-2 ring-pink-300 ring-offset-1 shadow-sm'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-pink-50';
+                    return `<button type="button" onclick="selectArtStyle('${opt.id}')" class="px-2.5 py-2 rounded-xl border-2 font-black text-xs transition-all text-left ${cls}">${opt.label}</button>`;
+                }).join('');
+            }
+
+            // ヘルパー：選択中くっきりハイライト付きボタングループ描画
+            const renderGroup = (containerId, options, propKey, activeBg, activeBorder, activeRing) => {
+                const el = document.getElementById(containerId);
+                if (!el) return;
+                el.innerHTML = options.map(opt => {
+                    const active = sc[propKey] === opt.id;
+                    const cls = active
+                        ? `${activeBg} text-white ${activeBorder} ring-2 ${activeRing} ring-offset-1 shadow-sm scale-[1.01]`
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50';
+                    return `<button type="button" onclick="updateSceneProp('${propKey}', '${opt.id}')" class="px-2.5 py-2 rounded-xl border-2 font-bold text-xs transition-all text-left truncate ${cls}">${opt.label}</button>`;
+                }).join('');
+            };
+
+            renderGroup('charButtons', CHAR_OPTIONS, 'char', 'bg-sky-600', 'border-sky-700', 'ring-sky-300');
+            renderGroup('moodButtons', MOOD_OPTIONS, 'mood', 'bg-amber-500', 'border-amber-600', 'ring-amber-300');
+            renderGroup('bgButtons', BG_OPTIONS, 'bg', 'bg-emerald-600', 'border-emerald-700', 'ring-emerald-300');
+            renderGroup('propButtons', PROP_OPTIONS, 'prop', 'bg-purple-600', 'border-purple-700', 'ring-purple-300');
+
+            // スライダー同期
+            const scaleEl = document.getElementById('charScaleSlider');
+            const xEl = document.getElementById('charPosXSlider');
+            const yEl = document.getElementById('charPosYSlider');
+            if (scaleEl) scaleEl.value = sc.scale;
+            if (xEl) xEl.value = sc.x;
+            if (yEl) yEl.value = sc.y;
+            document.getElementById('scaleValLabel').textContent = `${sc.scale}%`;
+            document.getElementById('posXValLabel').textContent = `${sc.x}%`;
+            document.getElementById('posYValLabel').textContent = `${sc.y}%`;
+        }
+
+        // ==================== 紙芝居再生コントロール ====================
+        function updateSlideUI() {
+            const slide = appState.currentSlide;
+            const badge = document.getElementById('currentSceneBadge');
+            const sub = document.getElementById('subtitleText');
+
+            if (slide === 0) {
+                badge.textContent = '📖 ひょうし';
+                sub.textContent = `『${appState.title}』　さく：${appState.author}`;
+            } else if (slide >= 1 && slide <= 3) {
+                const labels = { 1: 'ばめん１【はじめ】', 2: 'ばめん２【なか】', 3: 'ばめん３【おわり】' };
+                badge.textContent = labels[slide];
+                sub.textContent = appState.scenes[slide].text;
+            } else {
+                badge.textContent = '🎉 おしまい';
+                sub.textContent = `おしまい！　さくしゃ：${appState.author}　👏 ぱちぱちぱち！`;
+            }
+
+            // ドットナビ更新
+            document.querySelectorAll('.slide-dot').forEach(dot => {
+                const s = Number(dot.dataset.slide);
+                if (s === slide) {
+                    dot.className = 'slide-dot px-2.5 py-1.5 rounded-lg text-xs font-black bg-amber-500 text-white shadow-sm';
+                } else {
+                    dot.className = 'slide-dot px-2.5 py-1.5 rounded-lg text-xs font-black bg-slate-100 text-slate-600 hover:bg-amber-100';
+                }
+            });
+
+            // 修正パネルが開いていて場面1〜3なら選択タブも同期
+            if (appState.customizeOpen && slide >= 1 && slide <= 3 && appState.editSceneNum !== slide) {
+                appState.editSceneNum = slide;
+                renderCustomizePanelUI();
+            }
+
+            drawCurrentSlide();
+        }
+
+        function goToSlide(index) {
+            stopPlayTheater();
+            stopAnyActiveAudio();
+            appState.currentSlide = Math.max(0, Math.min(4, index));
+            updateSlideUI();
+            // 単独移動時にも録音があればすぐ聴けるように再生はせず、自動再生で鳴らす
+        }
+
+        function prevSlide() {
+            goToSlide(appState.currentSlide - 1);
+        }
+
+        function nextSlide() {
+            goToSlide(appState.currentSlide + 1);
+        }
+
+        function restartTheater() {
+            stopPlayTheater();
+            appState.currentSlide = 0;
+            updateSlideUI();
+            startPlayTheater();
+        }
+
+        function togglePlayTheater() {
+            if (appState.isPlaying) {
+                stopPlayTheater();
+            } else {
+                if (appState.currentSlide === 4) appState.currentSlide = 0;
+                startPlayTheater();
+            }
+        }
+
+        function startPlayTheater() {
+            appState.isPlaying = true;
+            const btn = document.getElementById('playPauseBtn');
+            btn.textContent = '⏸️ とめる';
+            btn.className = 'bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 text-white font-black text-sm sm:text-base py-2.5 px-5 rounded-xl shadow-md transition-all active:scale-95';
+            runCurrentSlidePlayback();
+        }
+
+        function stopPlayTheater() {
+            appState.isPlaying = false;
+            if (appState.slideTimer) {
+                clearTimeout(appState.slideTimer);
+                appState.slideTimer = null;
+            }
+            stopAnyActiveAudio();
+            const btn = document.getElementById('playPauseBtn');
+            if (btn) {
+                btn.textContent = '▶️ さいせい';
+                btn.className = 'bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white font-black text-sm sm:text-base py-2.5 px-5 rounded-xl shadow-md transition-all active:scale-95';
+            }
+        }
+
+        function runCurrentSlidePlayback() {
+            if (!appState.isPlaying) return;
+            updateSlideUI();
+
+            const slide = appState.currentSlide;
+            const advance = () => {
+                if (!appState.isPlaying) return;
+                if (appState.currentSlide < 4) {
+                    appState.currentSlide++;
+                    runCurrentSlidePlayback();
+                } else {
+                    stopPlayTheater();
+                    showMessage('🎉 おはなしが おわったよ！', 'success');
+                }
+            };
+
+            if (slide === 0) {
+                const hasCoverRec = Boolean(appState.recordings[0] && appState.recordings[0].blobUrl);
+                if (hasCoverRec) {
+                    playRecordedAudio(0, () => {
+                        if (appState.isPlaying) {
+                            appState.slideTimer = setTimeout(advance, 800);
+                        }
+                    });
+                } else {
+                    appState.slideTimer = setTimeout(advance, 2800);
+                }
+            } else if (slide >= 1 && slide <= 3) {
+                // 自分の録音音声があればそれを再生し、終わったら次の場面へ（自動読み上げTTSは使わない）
+                const hasRec = Boolean(appState.recordings[slide] && appState.recordings[slide].blobUrl);
+                if (hasRec) {
+                    playRecordedAudio(slide, () => {
+                        if (appState.isPlaying) {
+                            appState.slideTimer = setTimeout(advance, 900);
+                        }
+                    });
+                } else {
+                    appState.slideTimer = setTimeout(advance, 4800);
+                }
+            } else {
+                appState.slideTimer = setTimeout(() => {
+                    stopPlayTheater();
+                }, 2500);
+            }
+        }
+
+        // ==================== Canvas レスポンシブ＆4タッチ描き分けエンジン ====================
+        const canvas = document.getElementById('storyCanvas');
+        const ctx = canvas.getContext('2d');
+
+        function resizeCanvas() {
+            const wrapper = document.getElementById('canvasWrapper');
+            if (!wrapper || !canvas) return;
+            const rect = wrapper.getBoundingClientRect();
+            const w = Math.max(320, Math.floor(rect.width));
+            const h = Math.floor(w * 9 / 16);
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            canvas.width = w * dpr;
+            canvas.height = h * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            drawCurrentSlide();
+        }
+
+        // 4タッチごとの描画パレットと表現設定
+        function getStyleConfig(style) {
+            switch (style) {
+                case 'crayon':
+                    return {
+                        strokeColor: '#3b2f2f',
+                        lineWidth: 4.5,
+                        sketchy: true,
+                        noStroke: false,
+                        clay3D: false,
+                        vivid: false,
+                        ehonFrame: false
+                    };
+                case 'anime':
+                    return {
+                        strokeColor: '#1e293b',
+                        lineWidth: 3.2,
+                        sketchy: false,
+                        noStroke: false,
+                        clay3D: false,
+                        vivid: true,
+                        ehonFrame: false
+                    };
+                case 'clay':
+                    return {
+                        strokeColor: 'transparent',
+                        lineWidth: 0,
+                        sketchy: false,
+                        noStroke: true,
+                        clay3D: true,
+                        vivid: false,
+                        ehonFrame: false
+                    };
+                case 'ehon':
+                default:
+                    return {
+                        strokeColor: '#6b4f3b',
+                        lineWidth: 2.2,
+                        sketchy: false,
+                        noStroke: false,
+                        clay3D: false,
+                        vivid: false,
+                        ehonFrame: true
+                    };
+            }
+        }
+
+        // タッチに応じた塗り＋線ヘルパー（円・楕円）
+        function drawStyledEllipse(cx, cy, rx, ry, baseColor, styleCfg, highlightColor = '#ffffff') {
+            ctx.save();
+            if (styleCfg.clay3D) {
+                // 粘土風：落ち影＋ぷっくり放射グラデーション＋ツヤハイライト
+                ctx.shadowColor = 'rgba(30, 20, 10, 0.25)';
+                ctx.shadowBlur = 10;
+                ctx.shadowOffsetX = 4;
+                ctx.shadowOffsetY = 6;
+                const grad = ctx.createRadialGradient(cx - rx * 0.3, cy - ry * 0.3, rx * 0.1, cx, cy, Math.max(rx, ry) * 1.15);
+                grad.addColorStop(0, highlightColor);
+                grad.addColorStop(0.28, baseColor);
+                grad.addColorStop(1, shadeColor(baseColor, -28));
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+                ctx.fill();
+                // ツヤの白い点
+                ctx.shadowColor = 'transparent';
+                ctx.fillStyle = 'rgba(255,255,255,0.42)';
+                ctx.beginPath();
+                ctx.ellipse(cx - rx * 0.3, cy - ry * 0.32, rx * 0.22, ry * 0.14, -0.4, 0, Math.PI * 2);
+                ctx.fill();
+            } else {
+                ctx.fillStyle = styleCfg.vivid ? saturateColor(baseColor) : baseColor;
+                ctx.beginPath();
+                ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                if (styleCfg.vivid) {
+                    // アニメ風：くっきりセル影（右下三日月影）
+                    ctx.save();
+                    ctx.clip();
+                    ctx.fillStyle = 'rgba(15, 23, 42, 0.14)';
+                    ctx.beginPath();
+                    ctx.ellipse(cx + rx * 0.22, cy + ry * 0.22, rx, ry, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                }
+
+                if (styleCfg.sketchy) {
+                    // クレヨン風：斜めハッチング＋かすれ二重線
+                    ctx.save();
+                    ctx.clip();
+                    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+                    ctx.lineWidth = 3;
+                    for (let x = cx - rx - ry; x < cx + rx + ry; x += 9) {
+                        ctx.beginPath();
+                        ctx.moveTo(x, cy - ry);
+                        ctx.lineTo(x + ry * 0.8, cy + ry);
+                        ctx.stroke();
+                    }
+                    ctx.restore();
+
+                    ctx.strokeStyle = styleCfg.strokeColor;
+                    ctx.lineWidth = styleCfg.lineWidth;
+                    ctx.setLineDash([12, 3, 7, 2]);
+                    ctx.beginPath();
+                    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.ellipse(cx + 1.5, cy - 1, rx * 0.99, ry * 1.01, 0.03, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                } else if (!styleCfg.noStroke) {
+                    ctx.strokeStyle = styleCfg.strokeColor;
+                    ctx.lineWidth = styleCfg.lineWidth;
+                    ctx.beginPath();
+                    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+            }
+            ctx.restore();
+        }
+
+        function shadeColor(hex, percent) {
+            try {
+                const num = parseInt(hex.replace('#', ''), 16);
+                const r = Math.min(255, Math.max(0, (num >> 16) + percent));
+                const g = Math.min(255, Math.max(0, ((num >> 8) & 0x00ff) + percent));
+                const b = Math.min(255, Math.max(0, (num & 0x0000ff) + percent));
+                return `rgb(${r},${g},${b})`;
+            } catch (e) {
+                return hex;
+            }
+        }
+
+        function saturateColor(hex) {
+            return hex;
+        }
+
+        // 背景描画（8種類 × 4タッチ差別化）
+        function drawBackground(bgId, W, H, t, styleCfg) {
+            const palettes = {
+                forest: styleCfg.vivid ? ['#38bdf8', '#bae6fd', '#22c55e', '#15803d'] : ['#93c5fd', '#e0f2fe', '#86efac', '#4ade80'],
+                sky: styleCfg.vivid ? ['#0284c7', '#7dd3fc', '#ffffff', '#e0f2fe'] : ['#60a5fa', '#dbeafe', '#ffffff', '#f0f9ff'],
+                sea: styleCfg.vivid ? ['#0ea5e9', '#bae6fd', '#0284c7', '#fde047'] : ['#7dd3fc', '#e0f2fe', '#38bdf8', '#fef08a'],
+                town: styleCfg.vivid ? ['#38bdf8', '#fde68a', '#94a3b8', '#f97316'] : ['#bae6fd', '#fef3c7', '#cbd5e1', '#fdba74'],
+                mountain: styleCfg.vivid ? ['#2563eb', '#93c5fd', '#16a34a', '#4d7c0f'] : ['#93c5fd', '#e0f2fe', '#4ade80', '#86efac'],
+                house: styleCfg.vivid ? ['#fed7aa', '#fff7ed', '#d97706', '#f59e0b'] : ['#ffedd5', '#fffbeb', '#fde68a', '#fcd34d'],
+                night: styleCfg.vivid ? ['#0f172a', '#312e81', '#1e293b', '#fde047'] : ['#1e1b4b', '#3730a3', '#312e81', '#fef08a'],
+                space: styleCfg.vivid ? ['#020617', '#4c1d95', '#1e1b4b', '#ec4899'] : ['#0f172a', '#312e81', '#1e1b4b', '#a855f7']
+            };
+            const p = palettes[bgId] || palettes.forest;
+
+            // 空グラデーション
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, H);
+            skyGrad.addColorStop(0, p[0]);
+            skyGrad.addColorStop(0.68, p[1]);
+            skyGrad.addColorStop(1, p[2]);
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, W, H);
+
+            // えほんタッチ：水彩のにじみ円
+            if (styleCfg.ehonFrame) {
+                ctx.save();
+                ctx.globalAlpha = 0.16;
+                for (let i = 0; i < 6; i++) {
+                    ctx.fillStyle = i % 2 === 0 ? '#ffffff' : p[3];
+                    ctx.beginPath();
+                    ctx.arc((i * 197 + 60) % W, (i * 89 + 40) % (H * 0.65), W * 0.14, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.restore();
+            }
+
+            // アニメタッチ：放射状の光線キラキラ
+            if (styleCfg.vivid) {
+                ctx.save();
+                ctx.translate(W * 0.5, H * 0.42);
+                ctx.rotate(t * 0.12);
+                ctx.fillStyle = 'rgba(255,255,255,0.12)';
+                for (let i = 0; i < 12; i++) {
+                    ctx.rotate(Math.PI / 6);
+                    ctx.beginPath();
+                    ctx.moveTo(0, 0);
+                    ctx.lineTo(-W * 0.04, -W);
+                    ctx.lineTo(W * 0.04, -W);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+                ctx.restore();
+            }
+
+            // 太陽 or 月
+            if (bgId === 'night' || bgId === 'space') {
+                // 星たち
+                for (let i = 0; i < 24; i++) {
+                    const sx = ((i * 137) % 100) / 100 * W;
+                    const sy = ((i * 73) % 62) / 100 * H;
+                    const twinkle = 0.5 + 0.5 * Math.sin(t * 3 + i);
+                    ctx.fillStyle = `rgba(254, 240, 138, ${0.4 + twinkle * 0.6})`;
+                    ctx.beginPath();
+                    ctx.arc(sx, sy, (i % 3 + 1.5), 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                drawStyledEllipse(W * 0.84, H * 0.2, W * 0.055, W * 0.055, '#fde047', styleCfg);
+            } else if (bgId !== 'house') {
+                drawStyledEllipse(W * 0.86, H * 0.18, W * 0.055, W * 0.055, '#fde047', styleCfg, '#ffffff');
+                // ふわふわ雲
+                const cloudX1 = ((W * 0.18 + t * 14) % (W + 120)) - 60;
+                const cloudX2 = ((W * 0.62 + t * 9) % (W + 120)) - 60;
+                drawCloud(cloudX1, H * 0.2, W * 0.045, styleCfg);
+                drawCloud(cloudX2, H * 0.14, W * 0.036, styleCfg);
+            }
+
+            // 地面・背景オブジェクト
+            if (bgId === 'forest') {
+                // 丘
+                drawStyledEllipse(W * 0.25, H * 0.96, W * 0.45, H * 0.34, p[2], styleCfg, '#dcfce7');
+                drawStyledEllipse(W * 0.78, H * 0.98, W * 0.48, H * 0.36, p[3], styleCfg, '#bbf7d0');
+                // 木
+                drawTree(W * 0.12, H * 0.68, W * 0.06, styleCfg);
+                drawTree(W * 0.88, H * 0.65, W * 0.068, styleCfg);
+            } else if (bgId === 'sky') {
+                drawCloud(W * 0.2, H * 0.84, W * 0.13, styleCfg);
+                drawCloud(W * 0.55, H * 0.88, W * 0.15, styleCfg);
+                drawCloud(W * 0.85, H * 0.83, W * 0.12, styleCfg);
+            } else if (bgId === 'sea') {
+                // 海と波
+                ctx.fillStyle = p[2];
+                ctx.fillRect(0, H * 0.58, W, H * 0.24);
+                ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+                ctx.lineWidth = 3;
+                for (let row = 0; row < 3; row++) {
+                    const y = H * (0.64 + row * 0.06);
+                    ctx.beginPath();
+                    for (let x = 0; x <= W; x += 24) {
+                        const wy = y + Math.sin(x * 0.04 + t * 2.5 + row) * 4;
+                        if (x === 0) ctx.moveTo(x, wy); else ctx.lineTo(x, wy);
+                    }
+                    ctx.stroke();
+                }
+                // 砂浜
+                drawStyledEllipse(W * 0.5, H * 1.02, W * 0.65, H * 0.28, p[3], styleCfg, '#ffffff');
+            } else if (bgId === 'mountain') {
+                // 山並み
+                drawMountain(W * 0.22, H * 0.82, W * 0.32, H * 0.5, '#4ade80', styleCfg);
+                drawMountain(W * 0.75, H * 0.82, W * 0.38, H * 0.56, '#22c55e', styleCfg);
+                ctx.fillStyle = '#86efac';
+                ctx.fillRect(0, H * 0.76, W, H * 0.24);
+            } else if (bgId === 'town') {
+                // おうち並み
+                drawSimpleHouse(W * 0.12, H * 0.55, W * 0.12, '#fca5a5', styleCfg);
+                drawSimpleHouse(W * 0.82, H * 0.53, W * 0.13, '#93c5fd', styleCfg);
+                ctx.fillStyle = '#cbd5e1';
+                ctx.fillRect(0, H * 0.75, W, H * 0.25);
+            } else if (bgId === 'house') {
+                // 壁紙と床と窓
+                ctx.fillStyle = '#fef3c7';
+                ctx.fillRect(0, 0, W, H * 0.72);
+                ctx.fillStyle = '#d97706';
+                ctx.fillRect(0, H * 0.72, W, H * 0.28);
+                // 窓
+                ctx.fillStyle = '#bae6fd';
+                ctx.fillRect(W * 0.1, H * 0.14, W * 0.18, H * 0.28);
+                ctx.strokeStyle = '#92400e';
+                ctx.lineWidth = 4;
+                ctx.strokeRect(W * 0.1, H * 0.14, W * 0.18, H * 0.28);
+            } else if (bgId === 'night') {
+                drawStyledEllipse(W * 0.5, H * 1.0, W * 0.7, H * 0.32, '#1e3a8a', styleCfg, '#3b82f6');
+            } else if (bgId === 'space') {
+                // 惑星
+                drawStyledEllipse(W * 0.18, H * 0.26, W * 0.06, W * 0.06, '#f472b6', styleCfg);
+                drawStyledEllipse(W * 0.5, H * 1.06, W * 0.65, H * 0.34, '#6366f1', styleCfg, '#a5b4fc');
+            }
+        }
+
+        function drawCloud(x, y, r, styleCfg) {
+            drawStyledEllipse(x - r * 0.8, y + r * 0.15, r * 0.75, r * 0.55, '#ffffff', styleCfg);
+            drawStyledEllipse(x + r * 0.8, y + r * 0.15, r * 0.75, r * 0.55, '#ffffff', styleCfg);
+            drawStyledEllipse(x, y - r * 0.1, r * 0.95, r * 0.7, '#ffffff', styleCfg);
+        }
+
+        function drawTree(x, y, s, styleCfg) {
+            ctx.fillStyle = '#92400e';
+            ctx.fillRect(x - s * 0.25, y, s * 0.5, s * 1.3);
+            drawStyledEllipse(x, y - s * 0.2, s * 0.95, s * 0.85, '#22c55e', styleCfg, '#bbf7d0');
+            drawStyledEllipse(x - s * 0.45, y + s * 0.1, s * 0.65, s * 0.6, '#16a34a', styleCfg, '#86efac');
+            drawStyledEllipse(x + s * 0.45, y + s * 0.1, s * 0.65, s * 0.6, '#16a34a', styleCfg, '#86efac');
+        }
+
+        function drawMountain(cx, baseY, halfW, height, color, styleCfg) {
+            ctx.save();
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.moveTo(cx - halfW, baseY);
+            ctx.quadraticCurveTo(cx, baseY - height * 1.3, cx + halfW, baseY);
+            ctx.closePath();
+            ctx.fill();
+            if (!styleCfg.noStroke) {
+                ctx.strokeStyle = styleCfg.strokeColor;
+                ctx.lineWidth = styleCfg.lineWidth;
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        function drawSimpleHouse(x, y, size, roofColor, styleCfg) {
+            ctx.fillStyle = '#fffbeb';
+            ctx.fillRect(x, y, size, size * 0.9);
+            if (!styleCfg.noStroke) {
+                ctx.strokeStyle = styleCfg.strokeColor;
+                ctx.lineWidth = styleCfg.lineWidth;
+                ctx.strokeRect(x, y, size, size * 0.9);
+            }
+            ctx.fillStyle = roofColor;
+            ctx.beginPath();
+            ctx.moveTo(x - size * 0.12, y);
+            ctx.lineTo(x + size * 0.5, y - size * 0.55);
+            ctx.lineTo(x + size * 1.12, y);
+            ctx.closePath();
+            ctx.fill();
+            if (!styleCfg.noStroke) ctx.stroke();
+        }
+
+        // キャラクター描画（10種類 × 6表情 × 4タッチ）
+        function drawCharacter(charId, moodId, cx, cy, size, t, styleCfg) {
+            const bob = Math.sin(t * 3.5) * (size * 0.045);
+            const y = cy + bob;
+
+            // 足元の影
+            ctx.save();
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.16)';
+            ctx.beginPath();
+            ctx.ellipse(cx, cy + size * 0.88, size * 0.58, size * 0.14, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            const colors = {
+                rabbit: { body: '#ffffff', accent: '#fbcfe8' },
+                bear: { body: '#b45309', accent: '#fde68a' },
+                cat: { body: '#fb923c', accent: '#ffedd5' },
+                dog: { body: '#eab308', accent: '#fef9c3' },
+                squirrel: { body: '#c2410c', accent: '#fed7aa' },
+                bird: { body: '#38bdf8', accent: '#fde047' },
+                dino: { body: '#22c55e', accent: '#bbf7d0' },
+                robot: { body: '#94a3b8', accent: '#38bdf8' },
+                girl: { body: '#f472b6', accent: '#fde68a' },
+                boy: { body: '#3b82f6', accent: '#fde68a' }
+            };
+            const c = colors[charId] || colors.rabbit;
+
+            // 体
+            drawStyledEllipse(cx, y + size * 0.42, size * 0.42, size * 0.44, c.body, styleCfg);
+            drawStyledEllipse(cx, y + size * 0.45, size * 0.25, size * 0.28, c.accent, styleCfg);
+
+            // 耳・特徴パーツ
+            if (charId === 'rabbit') {
+                drawStyledEllipse(cx - size * 0.22, y - size * 0.55, size * 0.13, size * 0.36, c.body, styleCfg);
+                drawStyledEllipse(cx + size * 0.22, y - size * 0.55, size * 0.13, size * 0.36, c.body, styleCfg);
+                drawStyledEllipse(cx - size * 0.22, y - size * 0.55, size * 0.06, size * 0.23, c.accent, styleCfg);
+                drawStyledEllipse(cx + size * 0.22, y - size * 0.55, size * 0.06, size * 0.23, c.accent, styleCfg);
+            } else if (charId === 'bear' || charId === 'squirrel') {
+                drawStyledEllipse(cx - size * 0.36, y - size * 0.34, size * 0.16, size * 0.16, c.body, styleCfg);
+                drawStyledEllipse(cx + size * 0.36, y - size * 0.34, size * 0.16, size * 0.16, c.body, styleCfg);
+                if (charId === 'squirrel') {
+                    drawStyledEllipse(cx + size * 0.52, y + size * 0.2, size * 0.24, size * 0.38, c.body, styleCfg);
+                }
+            } else if (charId === 'cat') {
+                drawTriangleEar(cx - size * 0.32, y - size * 0.28, size * 0.24, c.body, styleCfg);
+                drawTriangleEar(cx + size * 0.32, y - size * 0.28, size * 0.24, c.body, styleCfg);
+            } else if (charId === 'dog') {
+                drawStyledEllipse(cx - size * 0.48, y - size * 0.05, size * 0.15, size * 0.3, '#92400e', styleCfg);
+                drawStyledEllipse(cx + size * 0.48, y - size * 0.05, size * 0.15, size * 0.3, '#92400e', styleCfg);
+            } else if (charId === 'bird') {
+                drawStyledEllipse(cx - size * 0.48, y + size * 0.35, size * 0.22, size * 0.13, '#0284c7', styleCfg);
+                drawStyledEllipse(cx + size * 0.48, y + size * 0.35, size * 0.22, size * 0.13, '#0284c7', styleCfg);
+            } else if (charId === 'dino') {
+                drawStyledEllipse(cx + size * 0.5, y + size * 0.5, size * 0.3, size * 0.16, c.body, styleCfg);
+                drawTriangleEar(cx, y - size * 0.44, size * 0.18, '#f59e0b', styleCfg);
+            } else if (charId === 'robot') {
+                ctx.strokeStyle = '#334155';
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.moveTo(cx, y - size * 0.4);
+                ctx.lineTo(cx, y - size * 0.65);
+                ctx.stroke();
+                drawStyledEllipse(cx, y - size * 0.68, size * 0.1, size * 0.1, '#ef4444', styleCfg);
+            }
+
+            // 頭
+            const headColor = (charId === 'girl' || charId === 'boy') ? '#fde68a' : c.body;
+            drawStyledEllipse(cx, y - size * 0.08, size * 0.46, size * 0.42, headColor, styleCfg);
+
+            // 髪の毛（女の子・男の子）
+            if (charId === 'girl') {
+                drawStyledEllipse(cx - size * 0.45, y - size * 0.08, size * 0.16, size * 0.24, '#78350f', styleCfg);
+                drawStyledEllipse(cx + size * 0.45, y - size * 0.08, size * 0.16, size * 0.24, '#78350f', styleCfg);
+                drawStyledEllipse(cx, y - size * 0.38, size * 0.44, size * 0.18, '#78350f', styleCfg);
+            } else if (charId === 'boy') {
+                drawStyledEllipse(cx, y - size * 0.38, size * 0.44, size * 0.18, '#1e293b', styleCfg);
+            }
+
+            // ほっぺ
+            ctx.fillStyle = 'rgba(244, 114, 182, 0.42)';
+            ctx.beginPath();
+            ctx.ellipse(cx - size * 0.24, y + size * 0.02, size * 0.09, size * 0.06, 0, 0, Math.PI * 2);
+            ctx.ellipse(cx + size * 0.24, y + size * 0.02, size * 0.09, size * 0.06, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 表情（目と口）
+            drawFaceMood(moodId, cx, y - size * 0.08, size, charId);
+        }
+
+        function drawTriangleEar(cx, cy, s, color, styleCfg) {
+            ctx.save();
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.moveTo(cx - s * 0.6, cy + s * 0.4);
+            ctx.lineTo(cx, cy - s * 0.7);
+            ctx.lineTo(cx + s * 0.6, cy + s * 0.4);
+            ctx.closePath();
+            ctx.fill();
+            if (!styleCfg.noStroke) {
+                ctx.strokeStyle = styleCfg.strokeColor;
+                ctx.lineWidth = styleCfg.lineWidth;
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        function drawFaceMood(moodId, cx, cy, size, charId) {
+            ctx.save();
+            ctx.strokeStyle = '#1e293b';
+            ctx.fillStyle = '#1e293b';
+            ctx.lineWidth = Math.max(2.5, size * 0.045);
+            ctx.lineCap = 'round';
+
+            const eyeY = cy - size * 0.04;
+            const eyeDX = size * 0.17;
+
+            if (moodId === 'happy' || moodId === 'excited') {
+                if (moodId === 'excited') {
+                    // キラキラ目
+                    ctx.beginPath();
+                    ctx.arc(cx - eyeDX, eyeY, size * 0.065, 0, Math.PI * 2);
+                    ctx.arc(cx + eyeDX, eyeY, size * 0.065, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#ffffff';
+                    ctx.beginPath();
+                    ctx.arc(cx - eyeDX - size * 0.02, eyeY - size * 0.02, size * 0.025, 0, Math.PI * 2);
+                    ctx.arc(cx + eyeDX - size * 0.02, eyeY - size * 0.02, size * 0.025, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    // にこにこ目
+                    ctx.beginPath();
+                    ctx.arc(cx - eyeDX, eyeY + size * 0.02, size * 0.07, Math.PI * 1.1, Math.PI * 1.9);
+                    ctx.stroke();
+                    ctx.beginPath();
+                    ctx.arc(cx + eyeDX, eyeY + size * 0.02, size * 0.07, Math.PI * 1.1, Math.PI * 1.9);
+                    ctx.stroke();
+                }
+                // 笑顔の口
+                ctx.fillStyle = '#f43f5e';
+                ctx.beginPath();
+                ctx.arc(cx, cy + size * 0.1, size * 0.1, 0, Math.PI);
+                ctx.fill();
+                ctx.stroke();
+            } else if (moodId === 'surprised') {
+                ctx.beginPath();
+                ctx.arc(cx - eyeDX, eyeY, size * 0.06, 0, Math.PI * 2);
+                ctx.arc(cx + eyeDX, eyeY, size * 0.06, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#f43f5e';
+                ctx.beginPath();
+                ctx.ellipse(cx, cy + size * 0.14, size * 0.07, size * 0.09, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+            } else if (moodId === 'sad') {
+                ctx.beginPath();
+                ctx.arc(cx - eyeDX, eyeY, size * 0.05, 0, Math.PI * 2);
+                ctx.arc(cx + eyeDX, eyeY, size * 0.05, 0, Math.PI * 2);
+                ctx.fill();
+                // なみだ
+                ctx.fillStyle = '#38bdf8';
+                ctx.beginPath();
+                ctx.ellipse(cx - eyeDX - size * 0.04, eyeY + size * 0.12, size * 0.035, size * 0.055, 0, 0, Math.PI * 2);
+                ctx.fill();
+                // への字口
+                ctx.beginPath();
+                ctx.arc(cx, cy + size * 0.2, size * 0.08, Math.PI * 1.15, Math.PI * 1.85);
+                ctx.stroke();
+            } else if (moodId === 'angry') {
+                ctx.beginPath();
+                ctx.moveTo(cx - eyeDX - size * 0.07, eyeY - size * 0.07);
+                ctx.lineTo(cx - eyeDX + size * 0.06, eyeY);
+                ctx.moveTo(cx + eyeDX + size * 0.07, eyeY - size * 0.07);
+                ctx.lineTo(cx + eyeDX - size * 0.06, eyeY);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.arc(cx - eyeDX, eyeY + size * 0.03, size * 0.045, 0, Math.PI * 2);
+                ctx.arc(cx + eyeDX, eyeY + size * 0.03, size * 0.045, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(cx, cy + size * 0.2, size * 0.08, Math.PI * 1.15, Math.PI * 1.85);
+                ctx.stroke();
+            } else if (moodId === 'sleepy') {
+                ctx.beginPath();
+                ctx.moveTo(cx - eyeDX - size * 0.07, eyeY);
+                ctx.lineTo(cx - eyeDX + size * 0.07, eyeY);
+                ctx.moveTo(cx + eyeDX - size * 0.07, eyeY);
+                ctx.lineTo(cx + eyeDX + size * 0.07, eyeY);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.arc(cx, cy + size * 0.14, size * 0.045, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            // とりのクチバシ
+            if (charId === 'bird') {
+                ctx.fillStyle = '#f59e0b';
+                ctx.beginPath();
+                ctx.moveTo(cx - size * 0.08, cy + size * 0.04);
+                ctx.lineTo(cx + size * 0.08, cy + size * 0.04);
+                ctx.lineTo(cx, cy + size * 0.14);
+                ctx.closePath();
+                ctx.fill();
+            }
+            ctx.restore();
+        }
+
+        // もちもの・アイテム描画
+        function drawPropItem(propId, x, y, size, t, styleCfg) {
+            if (!propId || propId === 'none') return;
+            const floatY = y + Math.sin(t * 4) * 5;
+            ctx.save();
+
+            if (propId === 'rainbow') {
+                const colors = ['#ef4444', '#f97316', '#facc15', '#22c55e', '#3b82f6', '#a855f7'];
+                colors.forEach((col, i) => {
+                    ctx.strokeStyle = col;
+                    ctx.lineWidth = 8;
+                    ctx.beginPath();
+                    ctx.arc(canvas.width / (window.devicePixelRatio || 1) * 0.5, canvas.height / (window.devicePixelRatio || 1) * 0.72, size * (2.6 - i * 0.13), Math.PI, 0);
+                    ctx.stroke();
+                });
+                ctx.restore();
+                return;
+            }
+
+            if (propId === 'cake') {
+                // いちごショートケーキ
+                drawStyledEllipse(x, floatY + size * 0.25, size * 0.45, size * 0.14, '#e2e8f0', styleCfg);
+                ctx.fillStyle = '#fef3c7';
+                ctx.fillRect(x - size * 0.34, floatY - size * 0.18, size * 0.68, size * 0.4);
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(x - size * 0.36, floatY - size * 0.24, size * 0.72, size * 0.14);
+                drawStyledEllipse(x, floatY - size * 0.32, size * 0.12, size * 0.14, '#ef4444', styleCfg);
+            } else if (propId === 'flower') {
+                ctx.strokeStyle = '#16a34a';
+                ctx.lineWidth = 5;
+                ctx.beginPath();
+                ctx.moveTo(x, floatY);
+                ctx.lineTo(x, floatY + size * 0.45);
+                ctx.stroke();
+                for (let i = 0; i < 5; i++) {
+                    const a = (i * Math.PI * 2) / 5;
+                    drawStyledEllipse(x + Math.cos(a) * size * 0.18, floatY + Math.sin(a) * size * 0.18, size * 0.14, size * 0.14, '#f472b6', styleCfg);
+                }
+                drawStyledEllipse(x, floatY, size * 0.12, size * 0.12, '#fde047', styleCfg);
+            } else if (propId === 'star') {
+                ctx.fillStyle = '#fde047';
+                ctx.beginPath();
+                for (let i = 0; i < 10; i++) {
+                    const r = i % 2 === 0 ? size * 0.42 : size * 0.19;
+                    const a = (i * Math.PI) / 5 - Math.PI / 2;
+                    const sx = x + Math.cos(a) * r;
+                    const sy = floatY + Math.sin(a) * r;
+                    if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+                }
+                ctx.closePath();
+                ctx.fill();
+                if (!styleCfg.noStroke) {
+                    ctx.strokeStyle = styleCfg.strokeColor;
+                    ctx.lineWidth = 2.5;
+                    ctx.stroke();
+                }
+            } else if (propId === 'treasure') {
+                ctx.fillStyle = '#b45309';
+                ctx.fillRect(x - size * 0.38, floatY - size * 0.12, size * 0.76, size * 0.45);
+                ctx.fillStyle = '#fbbf24';
+                ctx.fillRect(x - size * 0.38, floatY - size * 0.12, size * 0.76, size * 0.1);
+                drawStyledEllipse(x, floatY + size * 0.05, size * 0.1, size * 0.1, '#fde047', styleCfg);
+            } else if (propId === 'balloon') {
+                ctx.strokeStyle = '#64748b';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.moveTo(x, floatY + size * 0.25);
+                ctx.quadraticCurveTo(x + 8, floatY + size * 0.5, x - 4, floatY + size * 0.7);
+                ctx.stroke();
+                drawStyledEllipse(x, floatY - size * 0.05, size * 0.28, size * 0.34, '#f43f5e', styleCfg);
+            } else if (propId === 'book') {
+                ctx.fillStyle = '#38bdf8';
+                ctx.fillRect(x - size * 0.32, floatY - size * 0.26, size * 0.64, size * 0.52);
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(x - size * 0.24, floatY - size * 0.18, size * 0.48, size * 0.16);
+                if (!styleCfg.noStroke) {
+                    ctx.strokeStyle = styleCfg.strokeColor;
+                    ctx.lineWidth = 2.5;
+                    ctx.strokeRect(x - size * 0.32, floatY - size * 0.26, size * 0.64, size * 0.52);
+                }
+            }
+            ctx.restore();
+        }
+
+        // タッチ別仕上げオーバーレイ（画用紙の質感・絵本の白枠など）
+        function drawStylePostEffect(W, H, styleCfg) {
+            if (styleCfg.ehonFrame) {
+                ctx.save();
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+                ctx.lineWidth = 14;
+                ctx.strokeRect(7, 7, W - 14, H - 14);
+                ctx.restore();
+            } else if (styleCfg.sketchy) {
+                // クレヨン画用紙のざらざら感
+                ctx.save();
+                ctx.fillStyle = 'rgba(120, 90, 60, 0.05)';
+                for (let i = 0; i < 160; i++) {
+                    const gx = ((i * 97) % 100) / 100 * W;
+                    const gy = ((i * 53) % 100) / 100 * H;
+                    ctx.fillRect(gx, gy, 3, 2);
+                }
+                ctx.restore();
+            }
+        }
+
+        // 現在のスライドを描画
+        function drawCurrentSlide() {
+            if (!canvas || !ctx) return;
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const W = canvas.width / dpr;
+            const H = canvas.height / dpr;
+            if (W <= 0 || H <= 0) return;
+
+            const t = appState.animTime;
+            const styleCfg = getStyleConfig(appState.artStyle);
+            const slide = appState.currentSlide;
+
+            ctx.clearRect(0, 0, W, H);
+
+            if (slide === 0) {
+                // ひょうしスライド
+                drawBackground(appState.scenes[1].bg, W, H, t, styleCfg);
+                drawCharacter(appState.scenes[1].char, 'happy', W * 0.5, H * 0.66, H * 0.22, t, styleCfg);
+                // タイトル帯
+                ctx.save();
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+                const boxW = W * 0.78;
+                const boxH = H * 0.28;
+                roundRect(ctx, (W - boxW) / 2, H * 0.12, boxW, boxH, 20);
+                ctx.fill();
+                ctx.strokeStyle = '#f59e0b';
+                ctx.lineWidth = 4;
+                ctx.stroke();
+
+                ctx.fillStyle = '#92400e';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.font = `900 ${Math.max(18, Math.floor(H * 0.08))}px "M PLUS Rounded 1c", sans-serif`;
+                ctx.fillText(appState.title || 'わたしの おはなし', W / 2, H * 0.22);
+                ctx.fillStyle = '#475569';
+                ctx.font = `700 ${Math.max(12, Math.floor(H * 0.045))}px "M PLUS Rounded 1c", sans-serif`;
+                ctx.fillText(`さく：${appState.author}`, W / 2, H * 0.33);
+                ctx.restore();
+            } else if (slide >= 1 && slide <= 3) {
+                const sc = appState.scenes[slide];
+                drawBackground(sc.bg, W, H, t, styleCfg);
+                const charX = W * (sc.x / 100);
+                const charY = H * (sc.y / 100);
+                const baseSize = H * 0.23 * (sc.scale / 100);
+
+                // 虹はキャラクターの後ろに描く
+                if (sc.prop === 'rainbow') {
+                    drawPropItem('rainbow', W * 0.5, H * 0.5, baseSize, t, styleCfg);
+                }
+                drawCharacter(sc.char, sc.mood, charX, charY, baseSize, t, styleCfg);
+                if (sc.prop !== 'rainbow') {
+                    const propX = charX > W * 0.62 ? charX - baseSize * 1.15 : charX + baseSize * 1.15;
+                    drawPropItem(sc.prop, propX, charY + baseSize * 0.1, baseSize * 0.85, t, styleCfg);
+                }
+            } else {
+                // おしまいスライド
+                drawBackground(appState.scenes[3].bg, W, H, t, styleCfg);
+                drawCharacter(appState.scenes[3].char, 'excited', W * 0.5, H * 0.68, H * 0.21, t, styleCfg);
+                // 紙吹雪
+                for (let i = 0; i < 18; i++) {
+                    const cx = ((i * 83 + t * 25) % 100) / 100 * W;
+                    const cy = ((i * 61 + t * 55) % 100) / 100 * H;
+                    ctx.fillStyle = ['#f43f5e', '#fbbf24', '#38bdf8', '#34d399', '#a855f7'][i % 5];
+                    ctx.fillRect(cx, cy, 9, 9);
+                }
+                ctx.save();
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+                const boxW = W * 0.64;
+                const boxH = H * 0.26;
+                roundRect(ctx, (W - boxW) / 2, H * 0.14, boxW, boxH, 20);
+                ctx.fill();
+                ctx.strokeStyle = '#ec4899';
+                ctx.lineWidth = 4;
+                ctx.stroke();
+
+                ctx.fillStyle = '#be185d';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.font = `900 ${Math.max(20, Math.floor(H * 0.095))}px "M PLUS Rounded 1c", sans-serif`;
+                ctx.fillText('おしまい！', W / 2, H * 0.24);
+                ctx.fillStyle = '#475569';
+                ctx.font = `700 ${Math.max(12, Math.floor(H * 0.045))}px "M PLUS Rounded 1c", sans-serif`;
+                ctx.fillText(`みてくれて ありがとう（${appState.author}）`, W / 2, H * 0.34);
+                ctx.restore();
+            }
+
+            drawStylePostEffect(W, H, styleCfg);
+        }
+
+        function roundRect(ctx, x, y, width, height, radius) {
+            ctx.beginPath();
+            ctx.moveTo(x + radius, y);
+            ctx.lineTo(x + width - radius, y);
+            ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+            ctx.lineTo(x + width, y + height - radius);
+            ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+            ctx.lineTo(x + radius, y + height);
+            ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+            ctx.lineTo(x, y + radius);
+            ctx.quadraticCurveTo(x, y, x + radius, y);
+            ctx.closePath();
+        }
+
+        // アニメーションループ
+        function animateLoop() {
+            appState.animTime += 0.03;
+            if (appState.view === 'theater') {
+                drawCurrentSlide();
+            }
+            appState.animFrameId = requestAnimationFrame(animateLoop);
+        }
+
+        // 初期化（window.onload）
+        window.onload = function () {
+            selectArtStyle('ehon');
+            resizeCanvas();
+            window.addEventListener('resize', () => {
+                if (appState.view === 'theater') resizeCanvas();
+            });
+            animateLoop();
+        };
+    </script>
+</body>
+</html>
